@@ -21,6 +21,63 @@ function saveHikes(hikes) {
   sessionStorage.setItem(HIKES_KEY, JSON.stringify(hikes));
 }
 
+function publicHike(hike) {
+  const { hikerId: _hikerId, ...publicFields } = hike;
+  return publicFields;
+}
+
+function demoHikes(userId) {
+  const now = new Date();
+  const pad = (value) => String(value).padStart(2, '0');
+  const localDate = (days, hour, minute) => {
+    const date = new Date(now);
+    date.setDate(date.getDate() + days);
+    date.setHours(hour, minute, 0, 0);
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(hour)}:${pad(minute)}`;
+  };
+  return [
+    {
+      id: 1,
+      hikerId: userId,
+      destination: 'Belvedere delle Marmotte',
+      route: 'Out-and-back walk from the hut to the viewpoint.',
+      passagePoints: 'Lago Bianco',
+      departureAt: localDate(2, 8, 30),
+      expectedReturnAt: localDate(2, 12, 0),
+      state: 'planned',
+      cancelled: false,
+      completedAt: null,
+      createdAt: new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString(),
+    },
+    {
+      id: 2,
+      hikerId: userId,
+      destination: "Punta dell'Aquila",
+      route: 'Climb from the hut to the summit; the final section is rocky (path EE).',
+      passagePoints: 'Belvedere delle Marmotte',
+      departureAt: localDate(-1, 7, 0),
+      expectedReturnAt: localDate(-1, 15, 0),
+      state: 'completed',
+      cancelled: false,
+      completedAt: new Date(now.getTime() - 60 * 60 * 1000).toISOString(),
+      createdAt: new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString(),
+    },
+    {
+      id: 3,
+      hikerId: userId,
+      destination: 'Lago Bianco',
+      route: 'Walk down from the hut to the lake and return by the same way.',
+      passagePoints: 'Belvedere delle Marmotte',
+      departureAt: localDate(-1, 9, 0),
+      expectedReturnAt: localDate(0, 18, 0),
+      state: 'inProgress',
+      cancelled: false,
+      completedAt: null,
+      createdAt: new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+    },
+  ];
+}
+
 function requiredText(value, field) {
   const text = typeof value === 'string' ? value.trim() : '';
   if (!text) throw new ApiError(400, `${field} is required`);
@@ -115,4 +172,44 @@ export async function registerHike(body = {}) {
     throw new ApiError(0, 'Hike could not be saved in this browser');
   }
   return hike;
+}
+
+export async function listMyHikes() {
+  await wait();
+  const user = currentUser();
+  if (!user) throw new ApiError(401, 'You need to log in');
+  if (user.role !== 'hiker') throw new ApiError(403, 'Only hikers have hikes');
+
+  const stored = sessionStorage.getItem(HIKES_KEY);
+  let hikes;
+  if (stored === null) {
+    hikes = demoHikes(user.id);
+    saveHikes(hikes);
+  } else {
+    try {
+      hikes = JSON.parse(stored) ?? [];
+    } catch {
+      hikes = [];
+    }
+  }
+
+  const now = localNow();
+  return hikes
+    .filter((hike) => hike.hikerId === user.id)
+    .map((hike) => {
+      const state = hike.completedAt
+        ? 'completed'
+        : hike.departureAt <= now
+          ? 'inProgress'
+          : 'planned';
+      return publicHike({ ...hike, state });
+    })
+    .sort((a, b) => {
+      if (a.state === 'completed' && b.state !== 'completed') return 1;
+      if (a.state !== 'completed' && b.state === 'completed') return -1;
+      if (a.state === 'completed' && b.state === 'completed') {
+        return b.departureAt.localeCompare(a.departureAt) || b.id - a.id;
+      }
+      return a.departureAt.localeCompare(b.departureAt) || a.id - b.id;
+    });
 }

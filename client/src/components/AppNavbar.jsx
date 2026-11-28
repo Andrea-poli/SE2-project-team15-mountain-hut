@@ -1,6 +1,17 @@
 // Navbar with the entries of the current role. Colours in theme.css (.navbar.bg-primary).
 // NavLink marks the current page with the "active" class and aria-current="page".
-import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, DoorClosed, DoorOpen, Mountain, User, UserPlus } from 'lucide-react';
+import { 
+  CalendarCheck, 
+  CalendarDays, 
+  CalendarPlus, 
+  CalendarSearch, 
+  DoorClosed, 
+  DoorOpen,
+  HikingStick,
+  Mountain, 
+  User, 
+  UserPlus 
+} from 'lucide-react';
 import { useState } from 'react';
 import Container from 'react-bootstrap/Container';
 import Nav from 'react-bootstrap/Nav';
@@ -71,7 +82,7 @@ export default function AppNavbar() {
               </NavItem>
             )}
             {/* Unregistered users and staff: the page answers phone questions too (MH-04, contract C6c). */}
-            {!loading && !isHiker && (
+            {!loading && (
               <NavItem to={routes.checkAvailability} icon={CalendarSearch}>
                 Check availability
               </NavItem>
@@ -89,6 +100,11 @@ export default function AppNavbar() {
             {isHiker && (
               <NavItem to={routes.registerHike} icon={Mountain}>
                 Register a hike
+              </NavItem>
+            )}
+            {isHiker && (
+              <NavItem to={routes.myHikes} icon={HikingStick}>
+                My hikes
               </NavItem>
             )}
           </Nav>

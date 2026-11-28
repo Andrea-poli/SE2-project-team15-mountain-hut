@@ -89,27 +89,12 @@ const initialValues = {
   expectedReturnAt: '',
 };
 
-function hikeServerError(message) {
-  if (message.includes('destination')) return { destination: 'Destination is required or is too long' };
-  if (message.includes('route')) return { route: 'Route is required or is too long' };
-  if (message.includes('passagePoints')) return { passagePoints: 'Passage points are too long' };
-  if (message.includes('past') || message.includes('departureAt')) {
-    return { departureAt: message.includes('past')
-      ? 'Departure cannot be in the past'
-      : 'Departure must include a valid date and time' };
-  }
-  if (message.includes('expected return') || message.includes('expectedReturnAt')) {
-    return { expectedReturnAt: 'Expected return must be after departure' };
-  }
-  return null;
-}
-
 export default function RegisterHikePage() {
   const navigate = useNavigate();
   const [values, setValues] = useState(initialValues);
   const [selectedHikeId, setSelectedHikeId] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const { errors, setErrors, generalError, generalRef, checkOnSubmit, recheck, focusField, showGeneralError } =
+  const { errors, generalError, generalRef, checkOnSubmit, recheck, showGeneralError } =
     useFormErrors(validateHike, FIELD_IDS);
 
   function updateValue(event) {
@@ -146,15 +131,9 @@ export default function RegisterHikePage() {
         departureAt: values.departureAt,
         expectedReturnAt: values.expectedReturnAt,
       });
-      navigate(routes.home, { replace: true, state: { hikeRegistered: true, hikeId: hike.id } });
+      navigate(routes.myHikes, { replace: true, state: { hikeRegistered: true, hikeId: hike.id } });
     } catch (err) {
-      const field = hikeServerError(err);
-      if (field) {
-        setErrors({ [field]: err.message });
-        focusField(field);
-      } else {
-        showGeneralError(err.message);
-      }
+      showGeneralError(err.message);
     } finally {
       setSubmitting(false);
     }
