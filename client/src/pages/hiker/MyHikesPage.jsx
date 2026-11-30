@@ -135,22 +135,15 @@ export default function MyHikesPage() {
           <Icon aria-hidden="true" size={24} className="mh-card-icon" />
           {heading}
         </h2>
-        {hikes.length > 0 ? (
-          <ul className="list-unstyled d-grid gap-3 mb-0">
-            {hikes.map((hike) => (
-              <HikeCard
-                key={hike.id}
-                hike={hike}
-                registered={hike.id === registeredId}
-              />
-            ))}
-          </ul>
-        ) : (
-          <>
-            <p>No {heading.toLowerCase()} hikes</p>
-            {registerLink}
-          </>
-        )}
+        <ul className="list-unstyled d-grid gap-3 mb-0">
+          {hikes.map((hike) => (
+            <HikeCard
+              key={hike.id}
+              hike={hike}
+              registered={hike.id === registeredId}
+            />
+          ))}
+        </ul>
       </section>
     );
   }
@@ -164,19 +157,22 @@ export default function MyHikesPage() {
     const upcoming = result.hikes.filter((hike) => hike.state === 'planned');
     const inProgress = result.hikes.filter((hike) => hike.state === 'inProgress');
     const completed = result.hikes.filter((hike) => hike.state === 'completed');
-    content = (
-      <>
-        {result.hikes.length === 0 && (
-          <div className="mb-4">
-            <p>You have no hikes yet</p>
-            {registerLink}
-          </div>
-        )}
-        {section('upcoming', CalendarArrowRight, 'Upcoming', upcoming)}
-        {section('in-progress', Clock, 'In progress', inProgress)}
-        {section('completed', CalendarCheck, 'Completed', completed)}
-      </>
-    );
+    if (result.hikes.length === 0) {
+      content = (
+        <div className="mb-4">
+          <p>You have no hikes yet</p>
+          {registerLink}
+        </div>
+      );
+    } else {
+      content = (
+        <>
+          {upcoming.length > 0 && section('upcoming', CalendarArrowRight, 'Upcoming', upcoming)}
+          {inProgress.length > 0 && section('in-progress', Clock, 'In progress', inProgress)}
+          {completed.length > 0 && section('completed', CalendarCheck, 'Completed', completed)}
+        </>
+      );
+    }
   }
 
   return (
