@@ -1,4 +1,4 @@
-import { CalendarDays, Clock, MapPin, Mountain } from 'lucide-react';
+import { CalendarDays, Clock, MapPin, Mountain, Footprints } from 'lucide-react';
 import { useState } from 'react';
 import Button from 'react-bootstrap/Button';
 import Card from 'react-bootstrap/Card';
@@ -12,6 +12,7 @@ import FieldLabel from '../../components/FieldLabel.jsx';
 import FormField from '../../components/FormField.jsx';
 import { suggestedHikes } from '../../content/hikes.js';
 import { useFormErrors } from '../../hooks/useFormErrors.js';
+import { useUnsavedChangesWarning } from '../../hooks/useUnsavedChangesWarning.js';
 import { routes } from '../../routes.js';
 import { isIsoDate, toIsoDate } from '../../utils/dates.js';
 
@@ -94,20 +95,25 @@ export default function RegisterHikePage() {
   const [values, setValues] = useState(initialValues);
   const [selectedHikeId, setSelectedHikeId] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const { errors, generalError, generalRef, checkOnSubmit, recheck, showGeneralError } =
+  const { errors, setErrors, generalError, generalRef, checkOnSubmit, recheck, focusField, showGeneralError } =
     useFormErrors(validateHike, FIELD_IDS);
+  useUnsavedChangesWarning(Object.values(values).some(Boolean) && !submitting);
 
   function updateValue(event) {
     const { name, value } = event.target;
     const nextValues = { ...values, [name]: value };
     setValues(nextValues);
-    if (['destination', 'route', 'passagePoints'].includes(name)) setSelectedHikeId('');
   }
 
   function selectSuggestedHike(event) {
     const hike = suggestedHikes.find(({ id }) => id === event.target.value);
     setSelectedHikeId(hike?.id ?? '');
-    if (!hike) return;
+    if (!hike) {
+      if (selectedHikeId) {
+        setValues((current) => ({ ...current, destination: '', route: '', passagePoints: '' }));
+      }
+      return;
+    }
 
     const nextValues = {
       ...values,
@@ -131,9 +137,20 @@ export default function RegisterHikePage() {
         departureAt: values.departureAt,
         expectedReturnAt: values.expectedReturnAt,
       });
-      navigate(routes.myHikes, { replace: true, state: { hikeRegistered: true, hikeId: hike.id } });
+      navigate(routes.myHikes, { replace: true, state: { hikeRegistered: true, hike } });
     } catch (err) {
-      showGeneralError(err.message);
+      if (err.status === 400) {
+        const fieldErrors = validateHike(values);
+        const field = Object.keys(FIELD_IDS).find((name) => fieldErrors[name]);
+        if (field) {
+          setErrors({ [field]: fieldErrors[field] });
+          focusField(field);
+        } else {
+          showGeneralError(err.message);
+        }
+      } else {
+        showGeneralError(err.message);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -185,7 +202,7 @@ export default function RegisterHikePage() {
                 id={FIELD_IDS.route}
                 name="route"
                 label="Route"
-                icon={Mountain}
+                icon={Footprints}
                 as="textarea"
                 rows={3}
                 value={values.route}

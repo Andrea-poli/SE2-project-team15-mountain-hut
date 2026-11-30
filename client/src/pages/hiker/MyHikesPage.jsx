@@ -25,10 +25,20 @@ function timePart(value) {
   return value.slice(11, 16);
 }
 
+function scheduleText(hike) {
+  const departureDate = datePart(hike);
+  const returnDate = hike.expectedReturnAt.slice(0, 10);
+  const departure = `${formatDate(departureDate)} ${timePart(hike.departureAt)}`;
+  const expectedReturn = `${formatDate(returnDate)} ${timePart(hike.expectedReturnAt)}`;
+  return departureDate === returnDate
+    ? `${departure} – ${timePart(hike.expectedReturnAt)}`
+    : `${departure} → ${expectedReturn}`;
+}
+
 function HikeCard({ hike, registered }) {
   const headingId = `hike-${hike.id}-destination`;
   return (
-    <li tabIndex={-1} className={`card${registered ? ' border border-success border-3' : ''}`}>
+    <li className={`card${registered ? ' border border-success border-3' : ''}`}>
       <div className="card-body d-flex flex-wrap align-items-start justify-content-between gap-3">
         <div className="flex-grow-1">
           <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
@@ -59,11 +69,7 @@ function HikeCard({ hike, registered }) {
             )}
             <div className="d-flex align-items-start gap-2">
               <CalendarDays aria-hidden="true" size={18} className="flex-shrink-0 mt-1" />
-              <span>{formatDate(datePart(hike))}</span>
-            </div>
-            <div className="d-flex align-items-start gap-2">
-              <Clock aria-hidden="true" size={18} className="flex-shrink-0 mt-1" />
-              <span>{timePart(hike.departureAt)} – {timePart(hike.expectedReturnAt)}</span>
+              <span>{scheduleText(hike)}</span>
             </div>
           </div>
         </div>
@@ -79,7 +85,10 @@ export default function MyHikesPage() {
     () => location.state?.hikeRegistered === true,
   );
   const [registeredId] = useState(() =>
-    location.state?.hikeRegistered ? location.state.hikeId : null,
+    location.state?.hikeRegistered ? location.state.hike?.id : null,
+  );
+  const [registeredHike] = useState(() =>
+    location.state?.hikeRegistered ? location.state.hike : null,
   );
   const [result, setResult] = useState(null);
   const headingRef = useRef(null);
@@ -137,7 +146,10 @@ export default function MyHikesPage() {
             ))}
           </ul>
         ) : (
-          <p>No {heading.toLowerCase()} hikes</p>
+          <>
+            <p>No {heading.toLowerCase()} hikes</p>
+            {registerLink}
+          </>
         )}
       </section>
     );
@@ -183,7 +195,9 @@ export default function MyHikesPage() {
           className="d-flex align-items-center gap-2"
         >
           <CircleCheck aria-hidden="true" size={20} className="flex-shrink-0" />
-          Hike registered successfully.
+          {registeredHike
+            ? `Hike registered: ${registeredHike.destination}, ${scheduleText(registeredHike)}`
+            : 'Hike registered successfully.'}
         </Alert>
       )}
       {content}
