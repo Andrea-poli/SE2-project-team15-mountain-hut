@@ -1,11 +1,18 @@
 // Staff endpoints (MH-07): search hikers and create bookings for them.
 // POST /api/staff/bookings: Exactly one of hikerId | newHiker | temporaryHiker.
 // GET /api/staff/hikers?q=: Search by name, phone, email (min 2 chars).
+// GET /api/staff/hikes/active (MH-21): hikers on a hike now.
 import { apiFetch, useMocks } from './client.js';
 
 const mocks = () =>
   import.meta.env.VITE_USE_MOCKS === 'true'
     ? import('./mocks/staff.js')
+    : Promise.reject(new Error('Mocks are off'));
+
+// Its own mock file: the active hikes page does not load the phone library of mocks/staff.js.
+const hikeMocks = () =>
+  import.meta.env.VITE_USE_MOCKS === 'true'
+    ? import('./mocks/activeHikes.js')
     : Promise.reject(new Error('Mocks are off'));
 
 /**
@@ -27,4 +34,14 @@ export async function searchHikers(q) {
 export async function createStaffBooking(body) {
   if (useMocks) return (await mocks()).createStaffBooking(body);
   return apiFetch('/api/staff/bookings', { method: 'POST', body });
+}
+
+/**
+ * Hikes in progress (departed and not completed, also after their expected return), with the hiker's contacts.
+ * Returns ActiveHike[], earliest expected return first (then departure, then id).
+ * Throws ApiError (401/403).
+ */
+export async function listActiveHikes() {
+  if (useMocks) return (await hikeMocks()).listActiveHikes();
+  return apiFetch('/api/staff/hikes/active');
 }

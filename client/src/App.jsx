@@ -17,6 +17,7 @@ import MyBookingsPage from './pages/hiker/MyBookingsPage.jsx';
 import CheckAvailabilityPage from './pages/public/CheckAvailabilityPage.jsx';
 import HomePage from './pages/public/HomePage.jsx';
 import LoginPage from './pages/public/LoginPage.jsx';
+import ActiveHikesPage from './pages/staff/ActiveHikesPage.jsx';
 import NewSlotPage from './pages/staff/NewSlotPage.jsx';
 import SlotsWeekPage from './pages/staff/SlotsWeekPage.jsx';
 import { pageRoles, routes } from './routes.js';
@@ -73,6 +74,7 @@ export default function App() {
                 </Suspense>
               }
             />
+            <Route path={routes.staffActiveHikes} element={<ActiveHikesPage />} />
           </Route>
 
           <Route path="*" element={<NotFoundPage />} />
