@@ -1,6 +1,7 @@
 // MH-21 FE1 – Active hikes (staff). Reads GET /api/staff/hikes/active and shows one card per hike, in the
 // server's order (earliest expected return first): who is out, where, and how to reach them or their
-// emergency contact. "Refresh" reads the list again without reloading the page.
+// emergency contact. "Refresh" reads the list again without reloading the page; the list on screen stays
+// until the new one arrives, and stays also when the refresh fails (with the error above it).
 // No marks for late hikers on purpose: finding the overdue ones is MH-24.
 import {
   CalendarDays,
@@ -13,6 +14,7 @@ import {
   Route,
   Signpost,
   Smartphone,
+  UserRound,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Button from 'react-bootstrap/Button';
@@ -52,8 +54,11 @@ function HikeCard({ hike }) {
   return (
     <li className="card">
       <div className="card-header d-flex flex-wrap align-items-start justify-content-between gap-2 py-3">
-        <h2 id={headingId} className="h4 mb-0 text-break">
-          {hiker.firstName} {hiker.lastName}
+        <h2 id={headingId} className="mh-hike-name h4 mb-0 text-break">
+          <UserRound aria-hidden="true" size={16} className="flex-shrink-0" />
+          <span>
+            {hiker.firstName} {hiker.lastName}
+          </span>
         </h2>
         <p className="mh-hike-return mb-0">
           <span className="d-flex align-items-center gap-1 small text-body-secondary">
@@ -89,23 +94,17 @@ function HikeCard({ hike }) {
           </h3>
           <dl className="mh-hike-details">
             <Detail icon={Smartphone} label="Phone">
-              {hiker.phone ? (
-                <a href={`tel:${hiker.phone.replace(/\s/g, '')}`}>{hiker.phone}</a>
-              ) : (
-                <Missing>No phone</Missing>
-              )}
+              {hiker.phone ?? <Missing>No phone</Missing>}
             </Detail>
             <Detail icon={PhoneCall} label="Emergency contact">
               {hiker.emergencyContact ?? <Missing>No emergency contact</Missing>}
             </Detail>
             <Detail icon={Mail} label="Email">
-              <a href={`mailto:${hiker.email}`}>{hiker.email}</a>
+              {hiker.email}
             </Detail>
-            {hiker.notes && (
-              <Detail icon={NotebookPen} label="Notes">
-                {hiker.notes}
-              </Detail>
-            )}
+            <Detail icon={NotebookPen} label="Notes">
+              {hiker.notes ?? <Missing>No notes</Missing>}
+            </Detail>
           </dl>
         </section>
       </div>
@@ -114,7 +113,8 @@ function HikeCard({ hike }) {
 }
 
 export default function ActiveHikesPage() {
-  const [result, setResult] = useState(null); // { hikes, updatedAt } or { error }
+  const [list, setList] = useState(null); // { hikes, updatedAt } of the last read that worked
+  const [error, setError] = useState(null); // the last read failed
   const [loading, setLoading] = useState(true);
   // Each "Refresh" changes it, and the effect reads the list again.
   const [reads, setReads] = useState(0);
@@ -126,8 +126,12 @@ export default function ActiveHikesPage() {
     let cancelled = false;
     listActiveHikes()
       .then(
-        (hikes) => !cancelled && setResult({ hikes, updatedAt: new Date() }),
-        (error) => !cancelled && setResult({ error }),
+        (hikes) => {
+          if (cancelled) return;
+          setList({ hikes, updatedAt: new Date() });
+          setError(null);
+        },
+        (failure) => !cancelled && setError(failure),
       )
       .finally(() => !cancelled && setLoading(false));
     return () => {
@@ -148,22 +152,26 @@ export default function ActiveHikesPage() {
     setReads((count) => count + 1);
   }
 
-  const hikes = loading ? null : result.hikes;
+  const hikes = list?.hikes;
 
   let content;
-  if (loading) {
-    content = <Loading />;
-  } else if (result.error) {
-    content = <ErrorMessage message={result.error.message} />;
-  } else if (hikes.length === 0) {
-    content = <p>No hikers are on a hike now.</p>;
+  if (!list) {
+    // First read: Loading, then the error alone if it fails.
+    content = loading ? <Loading /> : <ErrorMessage message={error.message} />;
   } else {
     content = (
-      <ul className="list-unstyled d-grid gap-3 mb-0">
-        {hikes.map((hike) => (
-          <HikeCard key={hike.id} hike={hike} />
-        ))}
-      </ul>
+      <>
+        <ErrorMessage message={error?.message} />
+        {hikes.length === 0 ? (
+          <p>No hikers are on a hike now.</p>
+        ) : (
+          <ul className="list-unstyled d-grid gap-3 mb-0">
+            {hikes.map((hike) => (
+              <HikeCard key={hike.id} hike={hike} />
+            ))}
+          </ul>
+        )}
+      </>
     );
   }
 
@@ -173,14 +181,15 @@ export default function ActiveHikesPage() {
       <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 mb-4">
         <div>
           <h1 className="mb-1">Active hikes</h1>
+          {/* Hikes, not hikers: the same hiker can be on two hikes. */}
           <p className="text-body-secondary mb-0">
             Hikers on a hike now, earliest expected return first
-            {hikes && ` · ${hikes.length} ${hikes.length === 1 ? 'hiker' : 'hikers'}`}
+            {hikes && ` · ${hikes.length} ${hikes.length === 1 ? 'hike' : 'hikes'}`}
           </p>
         </div>
         <div className="d-flex flex-wrap align-items-center gap-3 flex-shrink-0">
-          {/* During a refresh the time of the list read before stays. */}
-          {result?.hikes && <span className="text-body-secondary">Updated at {timeOf(result.updatedAt)}</span>}
+          {/* The time of the list on screen: during a refresh, and after a failed one, it stays. */}
+          {list && <span className="text-body-secondary">Updated at {timeOf(list.updatedAt)}</span>}
           <Button
             ref={refreshRef}
             variant="outline-primary"
@@ -189,7 +198,7 @@ export default function ActiveHikesPage() {
             disabled={loading}
           >
             <RefreshCw aria-hidden="true" size={18} />
-            Refresh
+            {loading && list ? 'Refreshing…' : 'Refresh'}
           </Button>
         </div>
       </div>

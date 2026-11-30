@@ -1,5 +1,17 @@
 /* MH-21 FE1 – Active hikes. Colours from theme.css. */
 
+/* Hiker's name with its icon, which stays on the first line when the name wraps (as in the labels). */
+.mh-hike-name {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+}
+
+.mh-hike-name svg {
+  margin-top: 0.4rem;
+  color: var(--mh-muted);
+}
+
 /* Expected return, at the right of the hiker's name (below it on a narrow screen). */
 .mh-hike-return {
   min-width: 0;
