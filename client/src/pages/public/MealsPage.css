@@ -1,0 +1,20 @@
+/* MH-11 FE1 – Meals page (MealsPage). The week navigation and the day badges are in WeekNavigation.css. */
+
+/* As many columns as fit (one on a phone); the cards of a row stretch to the same height. */
+.mh-meals-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  gap: 1rem;
+}
+
+/* #4a544f: ≥ 4.5:1 on the white card and on the grey of a past card. */
+.mh-meal-no-menu {
+  color: #4a544f;
+  font-style: italic;
+}
+
+.mh-meal-card-past {
+  border-style: dashed;
+  color: var(--mh-muted);
+  background-color: var(--mh-bg);
+}

@@ -46,27 +46,27 @@ describe('PageLayout', () => {
     expect(linkNames()).toEqual(['Mountain Hut']);
   });
 
-  it('guest: Check availability, Log in, Register', async () => {
+  it('guest: Meals, Check availability, Log in, Register', async () => {
     vi.mocked(authApi.me).mockRejectedValue(new ApiError(401, 'Not logged in'));
     renderLayout();
     await within(navbar()).findByRole('link', { name: 'Log in' });
-    expect(linkNames()).toEqual(['Mountain Hut', 'Check availability', 'Log in', 'Register']);
+    expect(linkNames()).toEqual(['Mountain Hut', 'Meals', 'Check availability', 'Log in', 'Register']);
   });
 
-  it('hiker: Check availability, Book a table, My bookings, name and Log out', async () => {
+  it('hiker: Meals, Check availability, Book a table, My bookings, name and Log out', async () => {
     vi.mocked(authApi.me).mockResolvedValue(hiker);
     renderLayout();
     expect(await within(navbar()).findByText('Hannah')).toBeInTheDocument();
-    expect(linkNames()).toEqual(['Mountain Hut', 'Check availability', 'Book a table', 'My bookings']); // MH-06 FE1
+    expect(linkNames()).toEqual(['Mountain Hut', 'Meals', 'Check availability', 'Book a table', 'My bookings']); // MH-06 FE1
     expect(within(navbar()).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
   });
 
-  it('employee and warden: Slots and Check availability, and the logo leads to the slots', async () => {
+  it('employee and warden: Slots, Meals and Check availability, and the logo leads to the slots', async () => {
     for (const user of [employee, warden]) {
       vi.mocked(authApi.me).mockResolvedValue(user);
       const { unmount } = renderPage(<p>Page content</p>, { path: '/x', layout: <PageLayout /> });
       expect(await within(navbar()).findByText(user.firstName)).toBeInTheDocument();
-      expect(linkNames(), user.role).toEqual(['Mountain Hut', 'Slots', 'New reservation', 'Check availability']);
+      expect(linkNames(), user.role).toEqual(['Mountain Hut', 'Slots', 'New reservation', 'Meals', 'Check availability']);
       expect(within(navbar()).getByRole('link', { name: 'Mountain Hut' })).toHaveAttribute('href', '/staff/slots');
       unmount();
     }
