@@ -75,8 +75,9 @@ export default function AppNavbar() {
                 Meals
               </NavItem>
             )}
-            {/* Everyone, staff included: the page answers phone questions too (MH-04, contract C6c). */}
-            {!loading && (
+            {/* Guests and staff (staff answer phone questions with it, MH-04, contract C6c). Not for hikers:
+                they reach it from a meal (Meals) or check while booking (Book a table). */}
+            {!loading && user?.role !== 'hiker' && (
               <NavItem to={routes.checkAvailability} icon={CalendarSearch}>
                 Check availability
               </NavItem>

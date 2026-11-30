@@ -168,7 +168,7 @@ export default function CheckAvailabilityPage() {
                           Seating: <strong>{seatSplitText(result.split)}</strong>
                         </>
                       ) : (
-                        'You can check another day or time.'
+                        'You can check another day, time or number of people.'
                       )}
                     </p>
                   </>

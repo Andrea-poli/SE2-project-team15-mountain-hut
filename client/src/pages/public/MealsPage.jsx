@@ -2,7 +2,7 @@
 // (same Today / previous / next navigation and ?week= URL param as the staff week view) and lists the days that
 // have meals, each meal with its times and menu (MenuText, MH-10). A meal not started yet links to
 // "Check availability" with its date and slot chosen; past meals stay visible, muted, without a link.
-import { Clock, Search } from 'lucide-react';
+import { Clock, ScrollText, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Card from 'react-bootstrap/Card';
 import { Link } from 'react-router';
@@ -40,11 +40,18 @@ function MealCard({ meal }) {
           </span>
           {meal.past && <span className="mh-past-label">Past</span>}
         </p>
-        {meal.menu ? (
-          <MenuText menu={meal.menu} />
-        ) : (
-          <p className="mh-meal-no-menu mb-0">No menu yet</p>
-        )}
+        {/* The menu in its own box, so it is clear where it starts and ends. */}
+        <div className="mh-meal-menu">
+          <p className="mh-meal-menu-title d-flex align-items-center gap-1 mb-1">
+            <ScrollText aria-hidden="true" size={14} className="flex-shrink-0" />
+            Menu
+          </p>
+          {meal.menu ? (
+            <MenuText menu={meal.menu} />
+          ) : (
+            <p className="mh-meal-no-menu mb-0">No menu yet</p>
+          )}
+        </div>
         {!meal.past && (
           // The accessible name starts with the visible text and names the meal (WCAG 2.5.3).
           <Link
