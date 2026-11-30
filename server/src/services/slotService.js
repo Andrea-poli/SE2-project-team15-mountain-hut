@@ -25,9 +25,9 @@ const MESSAGES = {
 /**
  * Whether the slot's start has arrived or passed, using the hut-local clock.
  * The slot shape is { date: 'YYYY-MM-DD', startTime: 'HH:MM' }.
+ * `current` lets a caller use one now() for a whole request.
  */
-export function hasStarted(slot) {
-  const current = now();
+export function hasStarted(slot, current = now()) {
   const [year, month, day] = slot.date.split('-').map(Number);
   const [hours, minutes] = slot.startTime.split(':').map(Number);
   const start = new Date(year, month - 1, day, hours, minutes);

@@ -2,7 +2,9 @@
 // (same Today / previous / next navigation and ?week= URL param as the staff week view) and lists the days that
 // have meals, each meal with its times and menu (MenuText, MH-10). A meal not started yet links to
 // "Check availability" with its date and slot chosen; past meals stay visible, muted, without a link.
-import { Clock, ScrollText, Search } from 'lucide-react';
+// API 0.3.2: the link is only on meals that can still be booked (bookingState 'bookable'); in its place a full meal
+// or one closing within 2 hours says why, as My bookings does (same for every role).
+import { Clock, LockKeyhole, ScrollText, Search, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Card from 'react-bootstrap/Card';
 import { Link } from 'react-router';
@@ -25,6 +27,24 @@ function groupByDate(meals) {
     days.get(meal.date).push(meal);
   }
   return [...days].map(([date, dayMeals]) => ({ date, meals: dayMeals }));
+}
+
+// Why a meal not started yet cannot be booked, at the bottom of its card where the link would be.
+const NOT_BOOKABLE = {
+  tooLate: { icon: LockKeyhole, text: 'Bookings close 2 hours before the meal' },
+  full: { icon: Users, text: 'Full: no seats left' },
+};
+
+function NotBookableLine({ bookingState }) {
+  const reason = NOT_BOOKABLE[bookingState];
+  if (!reason) return null;
+  const Icon = reason.icon;
+  return (
+    <p className="d-flex align-items-start gap-2 mb-0 mt-auto text-body-secondary">
+      <Icon aria-hidden="true" size={18} className="flex-shrink-0 mt-1" />
+      {reason.text}
+    </p>
+  );
 }
 
 function MealCard({ meal }) {
@@ -52,7 +72,7 @@ function MealCard({ meal }) {
             <p className="mh-meal-no-menu mb-0">No menu yet</p>
           )}
         </div>
-        {!meal.past && (
+        {meal.bookingState === 'bookable' && (
           // The accessible name starts with the visible text and names the meal (WCAG 2.5.3).
           <Link
             to={checkUrl}
@@ -63,6 +83,7 @@ function MealCard({ meal }) {
             Check availability
           </Link>
         )}
+        {!meal.past && <NotBookableLine bookingState={meal.bookingState} />}
       </Card.Body>
     </Card>
   );

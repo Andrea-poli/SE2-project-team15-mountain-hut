@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mountain Hut API
-  version: 0.3.1
+  version: 0.3.2
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -102,6 +102,11 @@ info:
       An **active** hike (MH-21) is one `inProgress`, also after its
       expected return: alerts for overdue hikers are MH-24, a later story.
       Party members are MH-23, a later story too.
+
+    Version 0.3.2 (MH-11, team decision) adds `Meal.bookingState`, with the
+    same values and meaning as `PublicSlot.bookingState`, so the meals page
+    links to the booking only for meals that can still be booked. Still no
+    seat counts.
 
     Version 0.3.1 (U4) applies PO issue #59 (a menu can be added, changed or
     removed only before its slot starts: 409 after) and the MH-22
@@ -606,9 +611,11 @@ paths:
         is any person accessing the public web pages). Every open slot of the
         range with its times, label and menu (`null` when the staff has not
         written one yet), so the meals page can show the days, the meal times
-        and the menus, with a link to book. No seat counts: the booking page
-        shows whether a slot can still be booked. Past slots of the range are
-        included with `past: true`. Same range rules as `GET /api/slots`.
+        and the menus, with a link to book. No seat counts, but each meal has
+        its `bookingState` (as in `GET /api/public/slots`), so the page links
+        only to meals that can still be booked. Past slots of the range are
+        included with `past: true` (their `bookingState` is `tooLate`). Same
+        range rules as `GET /api/slots`.
       operationId: listMeals
       security: []
       parameters:
@@ -644,6 +651,7 @@ paths:
                   endTime: '14:00'
                   label: Lunch
                   past: false
+                  bookingState: bookable
                   menu: "**Polenta** with mushrooms\n- Soup of the day\n- Apple strudel"
                 - id: 32
                   date: '2026-11-30'
@@ -651,6 +659,7 @@ paths:
                   endTime: '20:30'
                   label: Dinner - 1st turn
                   past: false
+                  bookingState: full
                   menu: null
         '400':
           description: >
@@ -2250,7 +2259,7 @@ components:
     Meal:
       type: object
       description: An open slot as shown on the public meals page (MH-11).
-      required: [id, date, startTime, endTime, label, past, menu]
+      required: [id, date, startTime, endTime, label, past, bookingState, menu]
       properties:
         id:
           type: integer
@@ -2275,6 +2284,14 @@ components:
           type: boolean
           description: True when the slot start is at or before the current hut-local time.
           example: false
+        bookingState:
+          type: string
+          description: >
+            Same as `PublicSlot.bookingState`: `tooLate` when the slot has
+            started or starts within 2 hours (always for a past meal); `full`
+            when no seats remain; else `bookable`. `tooLate` wins over `full`.
+          enum: [bookable, full, tooLate]
+          example: bookable
         menu:
           type: string
           nullable: true
