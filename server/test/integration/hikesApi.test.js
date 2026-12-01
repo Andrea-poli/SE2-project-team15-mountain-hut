@@ -4,9 +4,10 @@
 //
 //   POST /api/hikes   hikers only (401 / 403): destination and route required, passagePoints optional (empty = null),
 //                     departure and expected return required, valid YYYY-MM-DDTHH:MM in hut local time; the departure
-//                     not in the past (the current minute is accepted), the return after the departure; texts trimmed,
-//                     at most 100 / 500 / 500 characters. 201 with the Hike: `planned`, or `inProgress` when it
-//                     leaves this very minute. No booking needed, more than one hike allowed (planning question 4).
+//                     in the future (the current minute refused, PO issue #62), the return after the departure; texts
+//                     trimmed, at most 100 / 500 / 500 characters. 201 with the Hike, always `planned`. No booking
+//                     needed; more than one hike, but 409 for a hike overlapping another not completed hike of the
+//                     same hiker (PO issue #62, the latest is refused; touching hikes are fine). Contract 0.3.2.
 //   GET /api/hikes    hikers only (401 / 403): only the logged-in hiker's hikes, each with its `state` from the clock;
 //                     planned and in-progress first (soonest departure first), then completed (most recent first).
 //   Hike.cancelled    (contract 0.3.1, U4 #90; MH-22 clarification, PO issue #53) true only for a hike completed while
@@ -111,12 +112,16 @@ describe('POST /api/hikes – 201', () => {
     const { agent } = await loggedIn();
     const { passagePoints: _none, ...withoutPoints } = HIKE;
 
-    for (const body of [withoutPoints, { ...HIKE, passagePoints: null }, { ...HIKE, passagePoints: '' }]) {
-      const res = await agent.post('/api/hikes').send(body);
+    // One day each, so the hikes do not overlap.
+    const bodies = [withoutPoints, { ...HIKE, passagePoints: null }, { ...HIKE, passagePoints: '' }, { ...HIKE,
+      passagePoints: '   ' }];
+    for (const [index, body] of bodies.entries()) {
+      const day = `2026-11-0${3 + index}`;
+      const res = await agent.post('/api/hikes').send({ ...body, departureAt: `${day}T08:30`,
+        expectedReturnAt: `${day}T16:00` });
       expect(res.status).toBe(201);
       expect(res.body.passagePoints).toBeNull();
     }
-    expect((await register(agent, { passagePoints: '   ' })).body.passagePoints).toBeNull();
   });
 
   it('trims the texts', async () => {
@@ -135,13 +140,13 @@ describe('POST /api/hikes – 201', () => {
     });
   });
 
-  it('accepts a departure this very minute: the hike is already inProgress', async () => {
+  it('accepts a departure one minute from now: the hike is planned', async () => {
     const { agent } = await loggedIn();
 
-    const res = await register(agent, { departureAt: NOW, expectedReturnAt: '2026-11-02T10:01' });
+    const res = await register(agent, { departureAt: '2026-11-02T10:01', expectedReturnAt: '2026-11-02T12:00' });
 
     expect(res.status).toBe(201);
-    expect(res.body.state).toBe('inProgress');
+    expect(res.body.state).toBe('planned');
   });
 
   it('accepts the longest texts: 100 characters of destination, 500 of route and of passage points', async () => {
@@ -157,11 +162,12 @@ describe('POST /api/hikes – 201', () => {
     expect(res.body.destination).toHaveLength(100);
   });
 
-  it('needs no booking at the hut and allows more than one hike, also at the same time', async () => {
+  it('needs no booking at the hut and allows more than one hike, at different times', async () => {
     const { agent } = await loggedIn();
 
     expect((await register(agent)).status).toBe(201);
-    expect((await register(agent, { destination: 'Viso Mozzo' })).status).toBe(201);
+    expect((await register(agent, { destination: 'Viso Mozzo', departureAt: '2026-11-04T08:30',
+      expectedReturnAt: '2026-11-04T16:00' })).status).toBe(201);
     expect((await agent.get('/api/hikes')).body).toHaveLength(2);
   });
 
@@ -169,7 +175,76 @@ describe('POST /api/hikes – 201', () => {
     const { agent } = await loggedIn();
 
     expect((await register(agent, { expectedReturnAt: '2026-11-05T18:00' })).status).toBe(201);
-    expect((await register(agent, { expectedReturnAt: '2026-11-03T08:31' })).status).toBe(201);
+    expect((await register(agent, { departureAt: '2026-11-06T08:30', expectedReturnAt: '2026-11-06T08:31' })).status)
+      .toBe(201);
+  });
+});
+
+describe('POST /api/hikes – overlapping hikes (PO issue #62)', () => {
+  const OVERLAP = 'This hike overlaps another of your hikes';
+
+  it.each([
+    ['the same times', { departureAt: '2026-11-03T08:30', expectedReturnAt: '2026-11-03T16:00' }],
+    ['a later start inside it', { departureAt: '2026-11-03T10:00', expectedReturnAt: '2026-11-03T18:00' }],
+    ['an earlier start, back inside it', { departureAt: '2026-11-03T07:00', expectedReturnAt: '2026-11-03T09:00' }],
+    ['a short hike inside it', { departureAt: '2026-11-03T11:00', expectedReturnAt: '2026-11-03T12:00' }],
+    ['a longer hike around it', { departureAt: '2026-11-03T06:00', expectedReturnAt: '2026-11-04T10:00' }],
+  ])('refuses the latest hike when it overlaps (%s): 409, nothing saved', async (_case, times) => {
+    const { agent } = await loggedIn();
+    const first = (await register(agent)).body; // 3 Nov 08:30 – 16:00
+
+    expectError(await register(agent, { destination: 'Viso Mozzo', ...times }), 409, OVERLAP);
+
+    expect((await agent.get('/api/hikes')).body).toEqual([first]);
+  });
+
+  it('accepts touching hikes: leaving when the other is back, or back when the other leaves', async () => {
+    const { agent } = await loggedIn();
+    await register(agent); // 3 Nov 08:30 – 16:00
+
+    expect((await register(agent, { departureAt: '2026-11-03T16:00', expectedReturnAt: '2026-11-03T18:00' })).status)
+      .toBe(201);
+    expect((await register(agent, { departureAt: '2026-11-03T06:00', expectedReturnAt: '2026-11-03T08:30' })).status)
+      .toBe(201);
+  });
+
+  it('refuses a hike overlapping one in progress, also an overdue one', async () => {
+    const { agent, user } = await loggedIn();
+    // Left at 07:00, expected back at 09:30: overdue at 10:00, still not completed.
+    await savedHike(user, { departureAt: '2026-11-02T07:00', expectedReturnAt: '2026-11-02T09:30' });
+    await savedHike(user, { destination: 'On the way', departureAt: '2026-11-02T09:00',
+      expectedReturnAt: '2026-11-02T14:00' });
+
+    expectError(
+      await register(agent, { departureAt: '2026-11-02T11:00', expectedReturnAt: '2026-11-02T13:00' }),
+      409,
+      OVERLAP,
+    );
+    // After the expected return of the overdue one and of the one on the way: no overlap.
+    expect((await register(agent, { departureAt: '2026-11-02T14:00', expectedReturnAt: '2026-11-02T17:00' })).status)
+      .toBe(201);
+  });
+
+  it('does not count completed or cancelled hikes', async () => {
+    const { agent, user } = await loggedIn();
+    // Back early (completed at 09:00 local, expected at 16:00) and a cancelled hike at the same times.
+    await completed(
+      await savedHike(user, { departureAt: '2026-11-02T06:00', expectedReturnAt: '2026-11-02T16:00' }),
+      '2026-11-02T08:00:00.000Z',
+    );
+    await completed(await savedHike(user, { destination: 'Cancelled' }), NOW_UTC); // 3 Nov 08:30 – 16:00
+
+    expect((await register(agent, { departureAt: '2026-11-02T12:00', expectedReturnAt: '2026-11-02T15:00' })).status)
+      .toBe(201);
+    expect((await register(agent)).status).toBe(201);
+  });
+
+  it('does not count the hikes of other hikers', async () => {
+    const anna = await loggedIn();
+    const marco = await loggedIn();
+    await register(anna.agent);
+
+    expect((await register(marco.agent)).status).toBe(201);
   });
 });
 
@@ -238,19 +313,16 @@ describe('POST /api/hikes – 400, nothing saved', () => {
     expect(await hikeCount()).toBe(0);
   });
 
-  it('refuses a departure in the past, also one minute ago', async () => {
+  it('refuses a departure that is not in the future: this very minute, a minute ago, yesterday', async () => {
     const { agent } = await loggedIn();
 
-    expectError(
-      await register(agent, { departureAt: '2026-11-02T09:59', expectedReturnAt: '2026-11-02T16:00' }),
-      400,
-      'The departure cannot be in the past',
-    );
-    expectError(
-      await register(agent, { departureAt: '2026-11-01T08:30', expectedReturnAt: '2026-11-03T16:00' }),
-      400,
-      'The departure cannot be in the past',
-    );
+    for (const departureAt of [NOW, '2026-11-02T09:59', '2026-11-01T08:30']) {
+      expectError(
+        await register(agent, { departureAt, expectedReturnAt: '2026-11-03T16:00' }),
+        400,
+        'The departure must be in the future',
+      );
+    }
     expect(await hikeCount()).toBe(0);
   });
 
