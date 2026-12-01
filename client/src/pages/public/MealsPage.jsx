@@ -2,7 +2,7 @@
 // (same Today / previous / next navigation and ?week= URL param as the staff week view) and lists the days that
 // have meals, each meal with its times and menu (MenuText, MH-10). A meal not started yet links to
 // "Check availability" with its date and slot chosen; past meals stay visible, muted, without a link.
-// API 0.3.2: the link is only on meals that can still be booked (bookingState 'bookable'); in its place a full meal
+// API 0.3.3: the link is only on meals that can still be booked (bookingState 'bookable'); in its place a full meal
 // or one closing within 2 hours says why, as My bookings does (same for every role).
 import { Clock, LockKeyhole, ScrollText, Search, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';

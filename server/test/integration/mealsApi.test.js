@@ -3,7 +3,7 @@
 // sessions; the data is created through the DAOs, the clock is fixed.
 //
 //   GET /api/public/meals?from=&to=   public (any user, logged in or not): the open slots of the range with their
-//                                      times, label, `past`, `bookingState` (0.3.2: bookable | full | tooLate, as
+//                                      times, label, `past`, `bookingState` (0.3.3: bookable | full | tooLate, as
 //                                      PublicSlot) and menu; no seats, no tables; same range rules as
 //                                      GET /api/slots (valid calendar dates, `to` not before `from`, max 31 days)
 import request from 'supertest';
