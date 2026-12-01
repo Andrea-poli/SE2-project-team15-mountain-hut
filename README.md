@@ -52,7 +52,7 @@ Demo cases, ready to show:
 | A cancelled booking, then booked again | the lunch in 3 days: Anna Bianchi |
 | Change allowed / not allowed (48 h before the meal) | `hiker@example.com`: the dinner in 3 days / tomorrow's dinner |
 | Copy a week (MH-09) | this week onto the week after next (it has slots and no bookings: its schedule is replaced); onto a week with bookings still to come it is refused, e.g. next week when the data is loaded Fri–Sun |
-| Menus with bold, italic, lists and sub-items (MH-10) | 3, 2 and 1 days ago, today's lunch, lunch and dinner in 2 days, the dinner in 3 days; past menus stay fixed (PO #59) |
+| Menus with bold, italic, lists and sub-items (MH-10) | 3 and 2 days ago, yesterday's dinner, today's lunch, lunch and dinner in 2 days and in 3 days; past menus stay fixed (PO #59) |
 | Reuse a previous menu (MH-10) | any slot without a menu, e.g. tomorrow or from day 4: "previous menus" lists each text once (the fondue is on two past dinners) |
 | Meal times and menus, also as a guest (MH-11) | the meals page: this week has slots with and without a menu |
 | Active hikes, earliest return first, one overdue (MH-21) | staff: Luca Verdi (back 1 h ago), Hannah Hiker (back in 4 h), Anna Bianchi (back tomorrow) |

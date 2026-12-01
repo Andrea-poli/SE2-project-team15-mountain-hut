@@ -19,11 +19,13 @@
 // replaced. A week with bookings still to come is refused (PO #45): next week too, when the data is loaded
 // Fri–Sun (the bookings of days 1–3 reach into it).
 // The E2E specs rely on some days: keep tomorrow's dinner at 12 free seats (MH-04), today's and day 2's
-// slots as they are (MH-02), and days 4–14 without bookings (MH-01). Run npm run test:e2e after any change.
+// slots as they are (MH-02), and days 4–14 without bookings (MH-01). MH-10 (e2e/menus.spec.js): yesterday's
+// lunch without a menu (a started slot), no seed menu containing "barley" or "pumpkin" (they search for them),
+// days 7–12 without menus. Run npm run test:e2e after any change.
 // Sprint 3 demo cases (U3):
-//   MH-10 menus: 3, 2 and 1 days ago, today and days 2–3 (past ones stay fixed, PO #59); "previous menus" lists
-//   each text once (the fondue is on two past dinners). No menu tomorrow and from day 4: there a menu can be added,
-//   and the meals page (MH-11) shows "no menu yet". Copy week does not copy menus (PO #55).
+//   MH-10 menus: 3 and 2 days ago, yesterday's dinner, today and days 2–3 (past ones stay fixed, PO #59);
+//   "previous menus" lists each text once (the fondue is on two past dinners). No menu tomorrow and from day 4:
+//   there a menu can be added, and the meals page (MH-11) shows "no menu yet". Copy week does not copy menus (PO #55).
 //   MH-20/21/22 hikes, in hours from now (rounded down to the quarter hour): active (Hannah, back in 4 h; Anna,
 //   back tomorrow) and overdue (Luca, back 1 h ago) in the staff's Active hikes, earliest return first; Hannah
 //   (hiker@example.com) also has a planned hike tomorrow (to complete = cancel, MH-22), a cancelled one and a
@@ -124,18 +126,18 @@ export const BOOKINGS = [
 // own copy of the text (PO #59): the same text on two slots is two copies.
 const FONDUE = '**Fondue** of Valdostana fontina\n- Boiled potatoes\n  - with or without speck\n- *Blueberry tart*';
 const PLIN = '**Plin** ravioli with butter and sage\n- Mixed salad\n- *Panna cotta*';
-const POLENTA = '**Polenta concia** with Toma cheese\n- Barley soup\n  - vegetarian\n- *Apple strudel* with cream';
+const POLENTA = '**Polenta concia** with Toma cheese\n- Vegetable soup\n  - vegetarian\n- *Apple strudel* with cream';
 const TAGLIATELLE = '**Tagliatelle** with porcini mushrooms\n- Venison stew with polenta\n- *Bonet*';
 
 // key: day of the slot + slot key, as in BOOKINGS. Tomorrow and days 4–14 have no menu on purpose (see above).
 export const MENUS = {
   '-3/dinner1': FONDUE,
   '-2/lunch': PLIN,
-  '-1/lunch': POLENTA,
   '-1/dinner1': FONDUE,
   '0/lunch': TAGLIATELLE,
   '2/lunch': PLIN,
   '2/dinner1': TAGLIATELLE,
+  '3/lunch': POLENTA,
   '3/dinner1': FONDUE,
 };
 
