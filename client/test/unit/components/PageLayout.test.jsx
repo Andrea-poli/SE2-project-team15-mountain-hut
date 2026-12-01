@@ -53,11 +53,18 @@ describe('PageLayout', () => {
     expect(linkNames()).toEqual(['Mountain Hut', 'Meals', 'Check availability', 'Log in', 'Register']);
   });
 
-  it('hiker: Meals, Book a table, My bookings, name and Log out', async () => {
+  it('hiker: Meals, Book a table, My bookings, Register a hike, My hikes, name and Log out', async () => {
     vi.mocked(authApi.me).mockResolvedValue(hiker);
     renderLayout();
     expect(await within(navbar()).findByText('Hannah')).toBeInTheDocument();
-    expect(linkNames()).toEqual(['Mountain Hut', 'Meals', 'Book a table', 'My bookings']); // MH-06 FE1
+    expect(linkNames()).toEqual([
+      'Mountain Hut',
+      'Meals',
+      'Book a table',
+      'My bookings',
+      'Register a hike',
+      'My hikes',
+    ]); // MH-20 FE1/FE2
     expect(within(navbar()).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
   });
 

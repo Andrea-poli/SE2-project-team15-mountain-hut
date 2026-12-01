@@ -1,6 +1,19 @@
 // Navbar with the entries of the current role. Colours in theme.css (.navbar.bg-primary).
 // NavLink marks the current page with the "active" class and aria-current="page".
-import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, DoorClosed, DoorOpen, Mountain, Soup, User, UserPlus } from 'lucide-react';
+import {
+  CalendarCheck,
+  CalendarDays,
+  CalendarPlus,
+  CalendarSearch,
+  DoorClosed,
+  DoorOpen,
+  Footprints,
+  HikingStick,
+  Mountain,
+  Soup,
+  User,
+  UserPlus,
+} from 'lucide-react';
 import { useState } from 'react';
 import Container from 'react-bootstrap/Container';
 import Nav from 'react-bootstrap/Nav';
@@ -27,6 +40,7 @@ export default function AppNavbar() {
   const { user, loading, logout } = useAuth();
   const navigate = useNavigate();
   const isStaff = hasRole(user, ['employee']);
+  const isHiker = hasRole(user, ['hiker']);
   // Mobile menu open or closed: controlled, so the toggle can expose aria-expanded and the
   // logo and logout can close the menu too.
   const [expanded, setExpanded] = useState(false);
@@ -82,14 +96,24 @@ export default function AppNavbar() {
                 Check availability
               </NavItem>
             )}
-            {user?.role === 'hiker' && (
+            {isHiker && (
               <NavItem to={routes.book} icon={CalendarPlus}>
                 Book a table
               </NavItem>
             )}
-            {user?.role === 'hiker' && (
+            {isHiker && (
               <NavItem to={routes.myBookings} icon={CalendarCheck}>
                 My bookings
+              </NavItem>
+            )}
+            {isHiker && (
+              <NavItem to={routes.registerHike} icon={Footprints}>
+                Register a hike
+              </NavItem>
+            )}
+            {isHiker && (
+              <NavItem to={routes.myHikes} icon={HikingStick}>
+                My hikes
               </NavItem>
             )}
           </Nav>

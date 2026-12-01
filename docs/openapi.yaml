@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mountain Hut API
-  version: 0.3.2
+  version: 0.3.3
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -91,7 +91,9 @@ info:
     * **Hikes (MH-20, MH-21, MH-22)** - a hiker registers a planned hike
       before departure (MH-20): destination, route, optional passage points
       (the hike information of the MH-21 notes), departure and expected
-      return. The server gives each hike a `state` from the clock: `planned`
+      return. The departure must be in the future and a hike must not overlap
+      another hike of the same hiker that is not completed (PO issue #62,
+      MH-20 clarification). The server gives each hike a `state` from the clock: `planned`
       before the departure, `inProgress` from the departure (PO issue #53:
       the hike is started at the planned departure time) until the hiker
       declares it completed (MH-22), then `completed`. A hike can also be
@@ -103,10 +105,15 @@ info:
       expected return: alerts for overdue hikers are MH-24, a later story.
       Party members are MH-23, a later story too.
 
-    Version 0.3.2 (MH-11, team decision) adds `Meal.bookingState`, with the
+    Version 0.3.3 (MH-11, team decision) adds `Meal.bookingState`, with the
     same values and meaning as `PublicSlot.bookingState`, so the meals page
     links to the booking only for meals that can still be booked. Still no
     seat counts.
+
+    Version 0.3.2 applies PO issue #62 (MH-20): the departure must be in the
+    future (the current minute is refused), and a hike overlapping another
+    not completed hike of the same hiker answers 409. Planning question 4 is
+    settled: no booking at the hut is needed.
 
     Version 0.3.1 (U4) applies PO issue #59 (a menu can be added, changed or
     removed only before its slot starts: 409 after) and the MH-22
@@ -1591,12 +1598,16 @@ paths:
       summary: Register a planned hike before departure (MH-20)
       description: >
         Hikers only; staff receive 403. The texts are trimmed; an empty
-        `passagePoints` is saved as `null`. The departure must not be in the
-        past (it can be the current minute) and the expected return must be
-        after the departure. The new hike is `planned`, or already
-        `inProgress` when it leaves this very minute. Pending PO (planning
-        question 4): no booking at the hut is needed, and a hiker may have more
-        than one hike registered.
+        `passagePoints` is saved as `null`. The departure must be in the
+        future, after the current minute (PO issue #62: a hike is registered
+        before it starts), and the expected return must be after the
+        departure, so the new hike is always `planned`. A hiker may register
+        more than one hike, but not two that overlap (PO issue #62): a hike
+        sharing some time with another hike of the same hiker that is not
+        completed answers 409, the latest one is refused. Completed and
+        cancelled hikes do not count, and touching hikes (one back at 12:00,
+        the next leaving at 12:00) do not overlap. No booking at the hut is
+        needed.
       operationId: registerHike
       security:
         - sessionCookie: []
@@ -1623,8 +1634,8 @@ paths:
           description: >
             Invalid body: missing or empty destination or route, a text longer
             than its limit, a departure or expected return that is not a valid
-            `YYYY-MM-DDTHH:MM` date and time, a departure in the past, or an
-            expected return not after the departure.
+            `YYYY-MM-DDTHH:MM` date and time, a departure not in the future, or
+            an expected return not after the departure.
           content:
             application/json:
               schema:
@@ -1635,9 +1646,19 @@ paths:
                 badDate:
                   value: { error: 'departureAt must be YYYY-MM-DDTHH:MM' }
                 pastDeparture:
-                  value: { error: 'The departure cannot be in the past' }
+                  value: { error: 'The departure must be in the future' }
                 returnBeforeDeparture:
                   value: { error: 'expectedReturnAt must be after departureAt' }
+        '409':
+          description: >
+            The hike overlaps another hike of the same hiker that is not
+            completed (PO issue #62): nothing is saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'This hike overlaps another of your hikes'
         '401':
           description: Not logged in
           content:
@@ -2602,8 +2623,8 @@ components:
         departureAt:
           type: string
           description: >
-            Hut-local date and time of the departure, not in the past (the
-            current minute is accepted).
+            Hut-local date and time of the departure, in the future (after the
+            current minute, PO issue #62).
           pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
           example: '2026-11-28T08:30'
         expectedReturnAt:
