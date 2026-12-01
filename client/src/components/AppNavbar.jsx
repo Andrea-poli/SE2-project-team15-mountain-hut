@@ -10,6 +10,7 @@ import {
   Footprints,
   HikingStick,
   Mountain,
+  Soup,
   User,
   UserPlus,
 } from 'lucide-react';
@@ -82,8 +83,15 @@ export default function AppNavbar() {
                 New reservation
               </NavItem>
             )}
-            {/* Everyone, staff included: the page answers phone questions too (MH-04, contract C6c). */}
+            {/* MH-11: meal times and menus, for everyone (guests, hikers and staff). */}
             {!loading && (
+              <NavItem to={routes.meals} icon={Soup}>
+                Meals
+              </NavItem>
+            )}
+            {/* Guests and staff (staff answer phone questions with it, MH-04, contract C6c). Not for hikers:
+                they reach it from a meal (Meals) or check while booking (Book a table). */}
+            {!loading && user?.role !== 'hiker' && (
               <NavItem to={routes.checkAvailability} icon={CalendarSearch}>
                 Check availability
               </NavItem>

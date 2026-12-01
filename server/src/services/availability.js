@@ -1,4 +1,5 @@
-// Shared table allocation of MH-01
+// Shared table allocation of MH-01, and the booking state of a slot (public slots MH-01, meals MH-11).
+import * as bookingDao from '../dao/bookingDao.js';
 
 const BOOKING_DEADLINE_MS = 2 * 60 * 60 * 1000; // a slot can be booked up to 2 h before it starts (PO, MH-01)
 
@@ -82,4 +83,17 @@ export function bookingClosed(slot, now) {
   const [hours, minutes] = slot.startTime.split(':').map(Number);
   const start = new Date(year, month - 1, day, hours, minutes);
   return start.getTime() - now.getTime() < BOOKING_DEADLINE_MS;
+}
+
+/**
+ * The booking state of a slot (openapi: PublicSlot.bookingState, Meal.bookingState).
+ * tooLate (started or less than 2 h before the start) wins over full: the slot cannot be booked anyway.
+ * @param {{ id: number, date: string, startTime: string, tables: { id: number, seats: number }[] }} slot
+ * @param {Date} at the "now" of the request (one now() per request, clock.js)
+ * @returns {Promise<'bookable' | 'full' | 'tooLate'>}
+ */
+export async function bookingState(db, slot, at) {
+  if (bookingClosed(slot, at)) return 'tooLate';
+  const free = freeSeats(slot.tables, await bookingDao.allocationsForSlot(db, slot.id));
+  return free === 0 ? 'full' : 'bookable';
 }

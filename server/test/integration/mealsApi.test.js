@@ -3,14 +3,15 @@
 // sessions; the data is created through the DAOs, the clock is fixed.
 //
 //   GET /api/public/meals?from=&to=   public (any user, logged in or not): the open slots of the range with their
-//                                      times, label, `past` and menu; no seats, no tables; same range rules as
+//                                      times, label, `past`, `bookingState` (0.3.3: bookable | full | tooLate, as
+//                                      PublicSlot) and menu; no seats, no tables; same range rules as
 //                                      GET /api/slots (valid calendar dates, `to` not before `from`, max 31 days)
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { getDb } from '../../src/dao/db.js';
 import * as slotDao from '../../src/dao/slotDao.js';
-import { clearDb, createSlot, loggedIn } from '../helpers/bookingApi.js';
+import { clearDb, createSlot, fillSlot, loggedIn } from '../helpers/bookingApi.js';
 import { useFixedClock } from '../helpers/fixedClock.js';
 
 // "Now" for every test: Monday 2 Nov 2026, 10:00 in the hut.
@@ -59,9 +60,36 @@ describe('GET /api/public/meals – 200', () => {
         endTime: '14:00',
         label: 'Lunch',
         past: false,
+        bookingState: 'bookable',
         menu: POLENTA,
       },
     ]);
+  });
+
+  it('gives each meal its bookingState: bookable, full, tooLate (within 2 hours, started, or full and soon)', async () => {
+    // now = 10:00 on TODAY.
+    await slot({ date: YESTERDAY, label: 'Past' });
+    await slot({ date: TODAY, startTime: '09:00', endTime: '09:45', label: 'Started' });
+    await slot({ date: TODAY, startTime: '11:30', endTime: '12:00', label: 'Within 2 hours' });
+    await fillSlot(await slot({ date: TODAY, startTime: '11:45', endTime: '12:30', label: 'Full and soon', seats: [2] }));
+    await fillSlot(await slot({ date: TOMORROW, startTime: '12:00', endTime: '14:00', label: 'Full', seats: [4, 4] }));
+    await slot({ date: TOMORROW, label: 'Free' });
+
+    const res = await meals({ from: YESTERDAY, to: TOMORROW });
+
+    expect(res.status).toBe(200);
+    expect(res.body.map(({ label, past, bookingState }) => [label, past, bookingState])).toEqual([
+      ['Past', true, 'tooLate'],
+      ['Started', true, 'tooLate'],
+      ['Within 2 hours', false, 'tooLate'],
+      ['Full and soon', false, 'tooLate'],
+      ['Full', false, 'full'],
+      ['Free', false, 'bookable'],
+    ]);
+    // Still no seat counts or tables (openapi: Meal).
+    for (const meal of res.body) {
+      expect(Object.keys(meal).sort()).toEqual(['bookingState', 'date', 'endTime', 'id', 'label', 'menu', 'past', 'startTime']);
+    }
   });
 
   it('gives a slot without a menu yet menu: null', async () => {

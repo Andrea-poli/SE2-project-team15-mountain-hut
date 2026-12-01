@@ -1,5 +1,5 @@
 // Home page (U7, step 9b): static information about the hut, texts in content/hut.js.
-import { Binoculars, CalendarSearch, Info, MapPin, Route } from 'lucide-react';
+import { Binoculars, CalendarSearch, Info, MapPin, Route, Soup } from 'lucide-react';
 import Card from 'react-bootstrap/Card';
 import Col from 'react-bootstrap/Col';
 import Row from 'react-bootstrap/Row';
@@ -33,10 +33,18 @@ export default function HomePage() {
       <section className="mh-hero p-4 p-md-5 mb-4">
         <h1>{hut.name}</h1>
         <p className="fs-5 mb-4">{hut.tagline}</p>
-        <Link to={routes.checkAvailability} className="btn btn-primary btn-lg d-inline-flex align-items-center">
-          <CalendarSearch aria-hidden="true" size={24} className="me-2" />
-          Check availability
-        </Link>
+        {/* Side by side from 576px, stacked on a phone; "Check availability" stays the main action. */}
+        <div className="d-flex flex-column flex-sm-row align-items-start gap-3">
+          <Link to={routes.checkAvailability} className="btn btn-primary btn-lg d-inline-flex align-items-center">
+            <CalendarSearch aria-hidden="true" size={24} className="me-2" />
+            Check availability
+          </Link>
+          {/* MH-11: meal times and menus. */}
+          <Link to={routes.meals} className="btn btn-outline-primary btn-lg d-inline-flex align-items-center">
+            <Soup aria-hidden="true" size={24} className="me-2" />
+            Meals
+          </Link>
+        </div>
       </section>
 
       {/* One column on phones, two from 768px. */}
