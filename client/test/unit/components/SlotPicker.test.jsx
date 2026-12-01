@@ -224,6 +224,20 @@ describe('SlotPicker', () => {
     expect(screen.getByLabelText('Number of people')).toHaveValue(2);
   });
 
+  it('explains when a prefilled slot is within the minimum notice period', async () => {
+    renderPicker({
+      initial: { date: '2026-11-04', slotId: 10, partySize: '2' },
+      minNoticeHours: 48,
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Lunch (12:00 – 14:00) starts in less than 48 hours. Choose another time or another day.',
+      ),
+    );
+    await waitFor(() => expect(timeMenu()).toHaveValue(''));
+  });
+
   it('keeps a prefilled bookable slot selected', async () => {
     const { onChange } = renderPicker({ initial: { date: '2026-11-06', slotId: 10, partySize: '2' } });
     expect(dateField()).toHaveValue('2026-11-06');
