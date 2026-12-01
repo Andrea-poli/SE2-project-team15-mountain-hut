@@ -1,0 +1,364 @@
+// MH-20 FT1 – unit tests of the Register a hike page (MH-20 FE1), from MH-20 and its clarifications (destination,
+// route, intermediate passage points, planned departure and expected return; a few predefined hikes, PO issue #57),
+// docs/openapi.yaml (registerHike, NewHike) and the review of PR #98. Behaviour only – roles, labels, visible text.
+//
+//  R1  routes.registerHike ('/hikes/register'), hikers only: <h1> "Register a hike", title
+//      "Register a hike – Mountain Hut", navbar link. Fields: Destination, Route, Passage points (optional),
+//      Departure, Expected return, and "Suggested hike (optional)".
+//  R2  A suggested hike fills destination, route and passage points (empty when it has none); editing a field
+//      keeps it; going back to "Choose a suggested hike" clears the texts it filled in.
+//  R3  Client checks on submit, each error on its field, focus on the first one, nothing sent: destination and
+//      route required, limits 100 / 500 / 500 after trimming, departure and return required, departure not in the
+//      past (this minute is accepted), return after the departure.
+//  R4  "Register hike" sends registerHike() with the texts trimmed and empty passage points as null, then goes to
+//      My hikes, which says which hike was registered. While sending, the button says "Registering…" and a second
+//      submit sends nothing.
+//  R5  Server refusals: a 400 that the client checks explain (e.g. the departure minute passed meanwhile) goes on
+//      that field; any other refusal → role=alert with the server message.
+//  R6  With something typed, reloading or closing the tab asks first (the browser's own prompt).
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as authApi from '../../../src/api/auth.js';
+import { ApiError } from '../../../src/api/client.js';
+import * as hikesApi from '../../../src/api/hikes.js';
+import { AuthProvider } from '../../../src/auth/AuthContext.jsx';
+import RequireRole from '../../../src/auth/RequireRole.jsx';
+import PageLayout from '../../../src/components/PageLayout.jsx';
+import { suggestedHikes } from '../../../src/content/hikes.js';
+import MyHikesPage from '../../../src/pages/hiker/MyHikesPage.jsx';
+import RegisterHikePage from '../../../src/pages/hiker/RegisterHikePage.jsx';
+import { routes } from '../../../src/routes.js';
+import { hike, NOW } from '../../helpers/hikes.js';
+import { renderPage } from '../../helpers/renderPage.jsx';
+import { employee, hiker } from '../../helpers/users.js';
+
+vi.mock('../../../src/api/auth.js', () => ({ me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() }));
+vi.mock('../../../src/api/hikes.js', () => ({ registerHike: vi.fn(), listMyHikes: vi.fn() }));
+
+const field = {
+  suggestion: () => screen.getByLabelText('Suggested hike (optional)'),
+  destination: () => screen.getByLabelText('Destination'),
+  route: () => screen.getByLabelText('Route'),
+  passagePoints: () => screen.getByLabelText('Passage points (optional)'),
+  departure: () => screen.getByLabelText('Departure'),
+  expectedReturn: () => screen.getByLabelText('Expected return'),
+};
+const submitButton = () => screen.getByRole('button', { name: /^(Register hike|Registering…)$/ });
+/** datetime-local fields: user-event cannot type into them, the value is set as a browser would. */
+const setDateTime = (input, value) => fireEvent.change(input, { target: { value } });
+const errorOf = (input) => document.getElementById(input.getAttribute('aria-describedby')?.split(' ')[0]);
+
+async function renderRegister() {
+  renderPage(<RegisterHikePage />, { path: routes.registerHike, guard: <RequireRole roles={['hiker']} /> });
+  await screen.findByRole('heading', { level: 1, name: 'Register a hike' });
+}
+
+/** The form and My hikes in one router, as in App.jsx: a real registration lands on the real list. */
+async function renderRegisterThenList() {
+  render(
+    <AuthProvider>
+      <MemoryRouter initialEntries={[routes.registerHike]}>
+        <Routes>
+          <Route element={<RequireRole roles={['hiker']} />}>
+            <Route path={routes.registerHike} element={<RegisterHikePage />} />
+            <Route path={routes.myHikes} element={<MyHikesPage />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </AuthProvider>,
+  );
+  await screen.findByRole('heading', { level: 1, name: 'Register a hike' });
+}
+
+/** A valid hike: Lago Bianco tomorrow 08:30 – 12:00, no passage points. */
+async function fillValidHike() {
+  await userEvent.type(field.destination(), 'Lago Bianco');
+  await userEvent.type(field.route(), 'Down to the lake and back');
+  setDateTime(field.departure(), '2026-11-04T08:30');
+  setDateTime(field.expectedReturn(), '2026-11-04T12:00');
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  vi.mocked(authApi.me).mockResolvedValue(hiker);
+  vi.mocked(hikesApi.listMyHikes).mockResolvedValue([]);
+});
+afterEach(() => vi.useRealTimers());
+
+describe('R1 page and fields', () => {
+  it('has its heading and title, and a hiker reaches it from the navbar', async () => {
+    renderPage(<RegisterHikePage />, { path: routes.registerHike, layout: <PageLayout /> });
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Register a hike' })).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('Register a hike – Mountain Hut'));
+    const navbar = screen.getByRole('navigation');
+    expect(await within(navbar).findByRole('link', { name: 'Register a hike' })).toHaveAttribute(
+      'href',
+      '/hikes/register',
+    );
+  });
+
+  it('is for hikers only (staff get "Page not available")', async () => {
+    vi.mocked(authApi.me).mockResolvedValue(employee);
+    renderPage(<RegisterHikePage />, { path: routes.registerHike, guard: <RequireRole roles={['hiker']} /> });
+
+    expect(await screen.findByText(/Page not available/)).toBeInTheDocument();
+  });
+
+  it('has the five fields, the required ones marked, and the four suggested hikes', async () => {
+    await renderRegister();
+
+    for (const name of ['destination', 'route', 'departure', 'expectedReturn']) expect(field[name]()).toBeRequired();
+    expect(field.passagePoints()).not.toBeRequired();
+    expect(field.departure()).toHaveAttribute('type', 'datetime-local');
+    expect(field.expectedReturn()).toHaveAttribute('type', 'datetime-local');
+    const options = within(field.suggestion()).getAllByRole('option').map((o) => o.textContent);
+    expect(options).toEqual(['Choose a suggested hike', ...suggestedHikes.map((h) => h.label)]);
+  });
+});
+
+describe('R2 suggested hikes', () => {
+  it('fills destination, route and passage points, also replacing the ones of another suggestion', async () => {
+    await renderRegister();
+
+    await userEvent.selectOptions(field.suggestion(), 'Alpe Fontana');
+    expect(field.destination()).toHaveValue('Alpe Fontana');
+    expect(field.route()).toHaveValue("Walk from the hut to the old shepherds' huts and return.");
+    expect(field.passagePoints()).toHaveValue('Belvedere delle Marmotte');
+
+    await userEvent.selectOptions(field.suggestion(), 'Lago Bianco'); // it has no passage points
+    expect(field.destination()).toHaveValue('Lago Bianco');
+    expect(field.passagePoints()).toHaveValue('');
+  });
+
+  it('keeps the suggestion while a field is edited, and leaves the dates alone', async () => {
+    await renderRegister();
+    setDateTime(field.departure(), '2026-11-04T08:30');
+
+    await userEvent.selectOptions(field.suggestion(), 'Alpe Fontana');
+    await userEvent.type(field.destination(), ' (upper path)');
+
+    expect(field.suggestion()).toHaveValue('alpe-fontana');
+    expect(field.destination()).toHaveValue('Alpe Fontana (upper path)');
+    expect(field.departure()).toHaveValue('2026-11-04T08:30');
+  });
+
+  it('going back to "Choose a suggested hike" clears the texts it filled in', async () => {
+    await renderRegister();
+    await userEvent.selectOptions(field.suggestion(), 'Alpe Fontana');
+
+    await userEvent.selectOptions(field.suggestion(), 'Choose a suggested hike');
+
+    expect(field.destination()).toHaveValue('');
+    expect(field.route()).toHaveValue('');
+    expect(field.passagePoints()).toHaveValue('');
+  });
+
+  it('does not clear texts typed by the hiker when no suggestion was chosen', async () => {
+    await renderRegister();
+    await userEvent.type(field.destination(), 'My own peak');
+
+    fireEvent.change(field.suggestion(), { target: { value: '' } });
+
+    expect(field.destination()).toHaveValue('My own peak');
+  });
+});
+
+describe('R3 client checks', () => {
+  it('shows every missing field on submit, focuses the first one and sends nothing', async () => {
+    await renderRegister();
+
+    await userEvent.click(submitButton());
+
+    expect(errorOf(field.destination())).toHaveTextContent('Destination is required');
+    expect(errorOf(field.route())).toHaveTextContent('Route is required');
+    expect(errorOf(field.departure())).toHaveTextContent('Departure must include a valid date and time');
+    expect(errorOf(field.expectedReturn())).toHaveTextContent('Expected return must include a valid date and time');
+    expect(field.destination()).toHaveFocus();
+    expect(field.passagePoints()).not.toHaveAttribute('aria-invalid');
+    expect(hikesApi.registerHike).not.toHaveBeenCalled();
+  });
+
+  it('counts only spaces as empty', async () => {
+    await renderRegister();
+    await fillValidHike();
+    await userEvent.clear(field.route());
+    await userEvent.type(field.route(), '   ');
+
+    await userEvent.click(submitButton());
+
+    expect(errorOf(field.route())).toHaveTextContent('Route is required');
+    expect(field.route()).toHaveFocus();
+    expect(hikesApi.registerHike).not.toHaveBeenCalled();
+  });
+
+  it('applies the limits after trimming: 100, 500 and 500 characters', async () => {
+    await renderRegister();
+    await fillValidHike();
+    fireEvent.change(field.destination(), { target: { value: ` ${'d'.repeat(101)} ` } });
+    fireEvent.change(field.route(), { target: { value: 'r'.repeat(501) } });
+    fireEvent.change(field.passagePoints(), { target: { value: 'p'.repeat(501) } });
+
+    await userEvent.click(submitButton());
+
+    expect(errorOf(field.destination())).toHaveTextContent('Destination must be 100 characters or fewer');
+    expect(errorOf(field.route())).toHaveTextContent('Route must be 500 characters or fewer');
+    expect(errorOf(field.passagePoints())).toHaveTextContent('Passage points must be 500 characters or fewer');
+    expect(hikesApi.registerHike).not.toHaveBeenCalled();
+  });
+
+  it('refuses a departure in the past, accepts this very minute', async () => {
+    vi.mocked(hikesApi.registerHike).mockResolvedValue(hike());
+    await renderRegister();
+    await fillValidHike();
+    setDateTime(field.departure(), '2026-11-03T09:59');
+
+    await userEvent.click(submitButton());
+    expect(errorOf(field.departure())).toHaveTextContent('Departure cannot be in the past');
+    expect(hikesApi.registerHike).not.toHaveBeenCalled();
+
+    setDateTime(field.departure(), '2026-11-03T10:00');
+    await userEvent.click(submitButton());
+    expect(hikesApi.registerHike).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses an expected return before the departure or at the same minute', async () => {
+    await renderRegister();
+    await fillValidHike();
+
+    for (const value of ['2026-11-04T08:00', '2026-11-04T08:30']) {
+      setDateTime(field.expectedReturn(), value);
+      await userEvent.click(submitButton());
+      expect(errorOf(field.expectedReturn())).toHaveTextContent('Expected return must be after departure');
+    }
+    expect(hikesApi.registerHike).not.toHaveBeenCalled();
+  });
+
+  it('removes an error on blur once the field is fixed', async () => {
+    await renderRegister();
+    await userEvent.click(submitButton());
+    expect(errorOf(field.destination())).toHaveTextContent('Destination is required');
+
+    await userEvent.type(field.destination(), 'Lago Bianco');
+    await userEvent.tab();
+
+    expect(field.destination()).not.toHaveAttribute('aria-invalid');
+  });
+});
+
+describe('R4 registration', () => {
+  it('sends the trimmed hike, then My hikes says which hike was registered', async () => {
+    const saved = hike({ destination: 'Lago Bianco', route: 'Down to the lake and back' });
+    vi.mocked(hikesApi.registerHike).mockResolvedValue(saved);
+    vi.mocked(hikesApi.listMyHikes).mockResolvedValue([saved]);
+    await renderRegisterThenList();
+    await userEvent.type(field.destination(), '  Lago Bianco ');
+    await userEvent.type(field.route(), 'Down to the lake and back  ');
+    await userEvent.type(field.passagePoints(), '   ');
+    setDateTime(field.departure(), '2026-11-04T08:30');
+    setDateTime(field.expectedReturn(), '2026-11-04T12:00');
+
+    await userEvent.click(submitButton());
+
+    expect(hikesApi.registerHike).toHaveBeenCalledWith({
+      destination: 'Lago Bianco',
+      route: 'Down to the lake and back',
+      passagePoints: null,
+      departureAt: '2026-11-04T08:30',
+      expectedReturnAt: '2026-11-04T12:00',
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'My hikes' })).toBeInTheDocument();
+    expect(await screen.findByText('Hike registered: Lago Bianco, Wed 4 Nov 08:30 – 12:00')).toBeInTheDocument();
+  });
+
+  it('sends the passage points when given', async () => {
+    vi.mocked(hikesApi.registerHike).mockResolvedValue(hike());
+    await renderRegister();
+    await fillValidHike();
+    await userEvent.type(field.passagePoints(), ' Belvedere delle Marmotte ');
+
+    await userEvent.click(submitButton());
+
+    expect(hikesApi.registerHike).toHaveBeenCalledWith(
+      expect.objectContaining({ passagePoints: 'Belvedere delle Marmotte' }),
+    );
+  });
+
+  it('says "Registering…" while sending, and a second submit sends nothing', async () => {
+    let answer;
+    vi.mocked(hikesApi.registerHike).mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    await renderRegisterThenList();
+    await fillValidHike();
+
+    await userEvent.click(submitButton());
+    expect(submitButton()).toHaveTextContent('Registering…');
+    expect(submitButton()).toBeDisabled();
+    fireEvent.submit(submitButton().closest('form'));
+    expect(hikesApi.registerHike).toHaveBeenCalledTimes(1);
+
+    await act(async () => answer(hike()));
+    expect(await screen.findByRole('heading', { level: 1, name: 'My hikes' })).toBeInTheDocument();
+  });
+});
+
+describe('R5 server refusals', () => {
+  it('puts a 400 on its field when the client checks explain it (the departure minute passed meanwhile)', async () => {
+    await renderRegister();
+    await fillValidHike();
+    setDateTime(field.departure(), '2026-11-03T10:00');
+    vi.mocked(hikesApi.registerHike).mockImplementation(async () => {
+      vi.setSystemTime(new Date(2026, 10, 3, 10, 1)); // one minute later, on the server
+      throw new ApiError(400, 'The departure cannot be in the past');
+    });
+
+    await userEvent.click(submitButton());
+
+    await waitFor(() => expect(errorOf(field.departure())).toHaveTextContent('Departure cannot be in the past'));
+    expect(field.departure()).toHaveFocus();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows a 400 the client checks do not explain as an alert with the server message', async () => {
+    vi.mocked(hikesApi.registerHike).mockRejectedValue(new ApiError(400, 'departureAt must be YYYY-MM-DDTHH:MM'));
+    await renderRegister();
+    await fillValidHike();
+
+    await userEvent.click(submitButton());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('departureAt must be YYYY-MM-DDTHH:MM');
+    expect(submitButton()).toBeEnabled();
+  });
+
+  it.each([
+    [403, 'Only hikers can register a hike'],
+    [0, 'Cannot reach the server.'],
+  ])('shows a %i as an alert with its message, the form kept', async (status, message) => {
+    vi.mocked(hikesApi.registerHike).mockRejectedValue(new ApiError(status, message));
+    await renderRegister();
+    await fillValidHike();
+
+    await userEvent.click(submitButton());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(field.destination()).toHaveValue('Lago Bianco');
+  });
+});
+
+describe('R6 unsaved changes', () => {
+  it('asks before reloading or closing the tab only when something is typed', async () => {
+    const leaveAsks = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    await renderRegister();
+    expect(leaveAsks()).toBe(false);
+
+    await userEvent.type(field.destination(), 'L');
+    expect(leaveAsks()).toBe(true);
+  });
+});
