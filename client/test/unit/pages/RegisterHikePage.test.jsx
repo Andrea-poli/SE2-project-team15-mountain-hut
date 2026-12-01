@@ -251,6 +251,27 @@ describe('R3 client checks', () => {
 
     expect(field.destination()).not.toHaveAttribute('aria-invalid');
   });
+
+  it('rechecks every field when it loses the focus, also the dates', async () => {
+    await renderRegister();
+    await userEvent.click(submitButton()); // the press keeps the focus: errors on all the required fields
+    const blur = async (input, fix) => {
+      await userEvent.click(input);
+      await fix(input);
+      await userEvent.tab();
+    };
+
+    await blur(field.route(), (input) => userEvent.type(input, 'Down to the lake and back'));
+    await blur(field.passagePoints(), (input) => userEvent.type(input, 'Belvedere delle Marmotte'));
+    await blur(field.departure(), (input) => setDateTime(input, '2026-11-04T08:30'));
+    await blur(field.expectedReturn(), (input) => setDateTime(input, '2026-11-04T12:00'));
+
+    expect(field.route()).not.toHaveAttribute('aria-invalid');
+    expect(field.passagePoints()).not.toHaveAttribute('aria-invalid');
+    expect(field.departure()).not.toHaveAttribute('aria-invalid');
+    expect(field.expectedReturn()).not.toHaveAttribute('aria-invalid');
+    expect(field.destination()).toHaveAttribute('aria-invalid', 'true'); // not touched
+  });
 });
 
 describe('R4 registration', () => {
@@ -338,6 +359,24 @@ describe('R5 server refusals', () => {
     expect(field.departure()).toHaveFocus();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(submitButton()).toBeEnabled();
+  });
+
+  it('keeps the 409 on Departure while the button is pressed again, so the second click is not lost', async () => {
+    vi.mocked(hikesApi.registerHike)
+      .mockRejectedValueOnce(new ApiError(409, 'This hike overlaps another of your hikes'))
+      .mockResolvedValueOnce(hike());
+    await renderRegister();
+    await fillValidHike();
+    await userEvent.click(submitButton());
+    await waitFor(() => expect(field.departure()).toHaveFocus());
+
+    const user = userEvent.setup(); // one pointer: the press and the release make one click
+    await user.pointer({ keys: '[MouseLeft>]', target: submitButton() });
+    expect(field.departure()).toHaveFocus(); // no blur: the error stays and the button does not move
+    expect(errorOf(field.departure())).toHaveTextContent('This hike overlaps another of your hikes');
+    await user.pointer({ keys: '[/MouseLeft]', target: submitButton() });
+
+    await waitFor(() => expect(hikesApi.registerHike).toHaveBeenCalledTimes(2));
   });
 
   it('shows a 400 the client checks do not explain as an alert with the server message', async () => {

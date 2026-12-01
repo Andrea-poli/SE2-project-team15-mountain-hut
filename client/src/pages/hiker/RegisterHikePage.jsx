@@ -259,7 +259,12 @@ export default function RegisterHikePage() {
                 min={values.departureAt || undefined}
                 required
               />
-              <Button type="submit" className="w-100 mt-2" disabled={submitting}>
+              <Button
+                type="submit"
+                className="w-100 mt-2"
+                disabled={submitting}
+                onMouseDown={(e) => e.preventDefault()}
+              >
                 {submitting ? 'Registering…' : 'Register hike'}
               </Button>
             </Form>

@@ -95,7 +95,7 @@ test.describe('Register a hike and My hikes', () => {
     await field(page, 'Departure').fill('2026-11-02T10:00'); // this very minute: not before the hike (PO #62)
     await field(page, 'Expected return').fill('2026-11-02T08:00');
     await registerButton(page).click();
-    await expect(page.getByText('Departure must be in the future')).toBeVisible();
+    await expect(page.getByText('Departure must be in the future', { exact: true })).toBeVisible();
     await expect(page.getByText('Expected return must be after departure')).toBeVisible();
     await expect(page).toHaveURL('/hikes/register');
     expect(await myHikes(page)).toEqual([]);
