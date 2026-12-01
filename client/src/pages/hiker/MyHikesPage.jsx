@@ -269,7 +269,7 @@ export default function MyHikesPage() {
   /** 409 / 404: the hike changed meanwhile. The dialog closes, the list is read again, the server's message shows. */
   function hikeWasStale(error) {
     setCompleteTarget(null);
-    readAgain(); // never rejects: a failed read shows its error above the list
+    void readAgain(); // never rejects: a failed read shows its error above the list
     setHikeRegistered(false);
     setCompleteNotice({ variant: 'warning', text: error.message });
   }
