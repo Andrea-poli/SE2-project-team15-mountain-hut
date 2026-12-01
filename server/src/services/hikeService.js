@@ -112,7 +112,7 @@ export async function completeHike(hiker, id) {
   if (hike?.hikerId !== hiker.id) throw new NotFound(MESSAGES.hikeNotFound);
   const current = now();
   if (!(await hikeDao.complete(db, id, current.toISOString()))) throw new Conflict(MESSAGES.alreadyCompleted);
-  return toHike(await hikeDao.findById(db, id), localDateTime(current));
+  return toHike({ ...hike, completedAt: current.toISOString() }, localDateTime(current));
 }
 
 /**
