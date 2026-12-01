@@ -26,8 +26,9 @@ const FIELD_IDS = {
 
 const MAX_LENGTH = { destination: 100, route: 500, passagePoints: 500 };
 
+/** `value` is always a string: the values of the form start as ''. */
 function validDateTime(value) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value ?? '');
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
   if (!match) return false;
   const [, yearText, monthText, dayText, hourText, minuteText] = match;
   const hour = Number(hourText);
