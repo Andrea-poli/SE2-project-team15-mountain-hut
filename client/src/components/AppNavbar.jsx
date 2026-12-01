@@ -8,6 +8,7 @@ import {
   DoorClosed,
   DoorOpen,
   Footprints,
+  HikingStick,
   Mountain,
   User,
   UserPlus,
@@ -38,6 +39,7 @@ export default function AppNavbar() {
   const { user, loading, logout } = useAuth();
   const navigate = useNavigate();
   const isStaff = hasRole(user, ['employee']);
+  const isHiker = hasRole(user, ['hiker']);
   // Mobile menu open or closed: controlled, so the toggle can expose aria-expanded and the
   // logo and logout can close the menu too.
   const [expanded, setExpanded] = useState(false);
@@ -91,14 +93,24 @@ export default function AppNavbar() {
                 Check availability
               </NavItem>
             )}
-            {user?.role === 'hiker' && (
+            {isHiker && (
               <NavItem to={routes.book} icon={CalendarPlus}>
                 Book a table
               </NavItem>
             )}
-            {user?.role === 'hiker' && (
+            {isHiker && (
               <NavItem to={routes.myBookings} icon={CalendarCheck}>
                 My bookings
+              </NavItem>
+            )}
+            {isHiker && (
+              <NavItem to={routes.registerHike} icon={Footprints}>
+                Register a hike
+              </NavItem>
+            )}
+            {isHiker && (
+              <NavItem to={routes.myHikes} icon={HikingStick}>
+                My hikes
               </NavItem>
             )}
           </Nav>
