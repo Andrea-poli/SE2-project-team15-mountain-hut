@@ -53,6 +53,9 @@ const PAST_WEEK = '2026-10-26';
 const STARTED = slotOn('2026-11-01', 'Sun 1 Nov', LUNCH);
 
 const data = () => DATA_BY_PROJECT[test.info().project.name];
+/** Waits for the CSS transitions (e.g. the fade of a dialog) to end, as in cancelBooking.spec.js. */
+const animationsDone = (page) =>
+  page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
 const slotName = (slot) => `${slot.label}, ${slot.day}, ${slot.time}`;
 
 async function logIn(page) {
@@ -125,6 +128,7 @@ test.describe('Define menus (staff)', () => {
     await openWeek(page, WEEK);
     await expect(cardOf(page, slot)).toContainText('No menu');
     await openCard(page, slot);
+    await animationsDone(page); // dialogs fade in: axe must see their final colours
     await expectAccessible(page);
     await expectNoHorizontalScroll(page);
 
@@ -154,6 +158,7 @@ test.describe('Define menus (staff)', () => {
     await expect(polenta.getByRole('listitem')).toHaveText('Vegetarian on request');
     await expect(preview(page).getByText('Apple strudel', { exact: true })).toBeVisible();
     await expect(preview(page)).not.toContainText('*');
+    await animationsDone(page); // dialogs fade in: axe must see their final colours
     await expectAccessible(page);
     await expectNoHorizontalScroll(page);
 
@@ -174,6 +179,7 @@ test.describe('Define menus (staff)', () => {
     await expectMenuShown(page, ['Apple strudel']);
     await expect(viewer(page)).not.toContainText('*');
     await expect(viewer(page).getByRole('button', { name: 'Edit menu' })).not.toHaveAttribute('aria-disabled', 'true');
+    await animationsDone(page); // dialogs fade in: axe must see their final colours
     await expectAccessible(page);
     await expectNoHorizontalScroll(page);
   });
@@ -198,6 +204,7 @@ test.describe('Define menus (staff)', () => {
     });
     await expect(useSource).toBeVisible();
     await expect(editor(page).getByRole('button', { name: /^Use this menu: / })).toHaveCount(1);
+    await animationsDone(page); // dialogs fade in: axe must see their final colours
     await expectAccessible(page);
     await expectNoHorizontalScroll(page);
 
@@ -267,6 +274,7 @@ test.describe('Define menus (staff)', () => {
     await editor(page).getByRole('button', { name: 'Remove menu' }).click();
     await expect(editor(page).getByText('Remove the menu of this slot?')).toBeVisible();
     await expect(editor(page).getByRole('button', { name: 'Keep it' })).toBeFocused();
+    await animationsDone(page); // dialogs fade in: axe must see their final colours
     await expectAccessible(page);
     await expectNoHorizontalScroll(page);
     await editor(page).getByRole('button', { name: 'Yes, remove' }).click();
@@ -293,6 +301,7 @@ test.describe('Define menus (staff)', () => {
     await expect(add).toHaveAccessibleDescription(reason);
     await add.hover();
     await expect(page.getByRole('tooltip')).toHaveText(reason);
+    await animationsDone(page); // dialogs fade in: axe must see their final colours
     await expectAccessible(page);
     await expectNoHorizontalScroll(page);
 
