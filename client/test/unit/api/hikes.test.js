@@ -66,14 +66,14 @@ describe('api/hikes', () => {
         'fetch',
         vi
           .fn()
-          .mockResolvedValueOnce(reply(400, { error: 'The departure cannot be in the past' }))
+          .mockResolvedValueOnce(reply(400, { error: 'The departure must be in the future' }))
           .mockResolvedValueOnce(reply(403, { error: 'Only hikers have hikes' })),
       );
       const api = await load(false);
 
       const refused = await api.registerHike(NEW_HIKE).catch((e) => e);
       expect(refused).toBeInstanceOf(api.ApiError);
-      expect(refused).toMatchObject({ status: 400, message: 'The departure cannot be in the past' });
+      expect(refused).toMatchObject({ status: 400, message: 'The departure must be in the future' });
       await expect(api.listMyHikes()).rejects.toMatchObject({ status: 403, message: 'Only hikers have hikes' });
     });
   });

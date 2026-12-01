@@ -146,7 +146,8 @@ export async function registerHike(body = {}) {
   }
 
   const now = localNow();
-  if (hikeInput.departureAt < now) throw new ApiError(400, 'The departure cannot be in the past');
+  // PO issue #62: registered before the hike starts (the current minute is refused).
+  if (hikeInput.departureAt <= now) throw new ApiError(400, 'The departure must be in the future');
   if (hikeInput.expectedReturnAt <= hikeInput.departureAt) {
     throw new ApiError(400, 'expectedReturnAt must be after departureAt');
   }
@@ -157,11 +158,15 @@ export async function registerHike(body = {}) {
   } catch {
     throw new ApiError(0, 'Saved hikes are unavailable in this browser');
   }
+  // PO issue #62: no overlap with another not completed hike of the same hiker (touching hikes are fine).
+  const overlapping = hikes.some((other) => other.hikerId === user.id && !other.completedAt
+    && hikeInput.departureAt < other.expectedReturnAt && other.departureAt < hikeInput.expectedReturnAt);
+  if (overlapping) throw new ApiError(409, 'This hike overlaps another of your hikes');
   const createdAt = new Date().toISOString();
   const hike = {
     id: hikes.reduce((max, saved) => Math.max(max, saved.id), 0) + 1,
     ...hikeInput,
-    state: hikeInput.departureAt <= now ? 'inProgress' : 'planned',
+    state: 'planned', // the departure is in the future
     cancelled: false,
     completedAt: null,
     createdAt,

@@ -4,14 +4,16 @@
 import { now, parseLocalDateTime } from '../clock.js';
 import { getDb } from '../dao/db.js';
 import * as hikeDao from '../dao/hikeDao.js';
-import { BadRequest } from '../errors.js';
+import { withTransaction } from '../dao/transaction.js';
+import { BadRequest, Conflict } from '../errors.js';
 
 // Length limits after trimming (openapi.yaml NewHike, team choice).
 const MAX_LENGTH = { destination: 100, route: 500, passagePoints: 500 };
 
 export const MESSAGES = {
-  pastDeparture: 'The departure cannot be in the past',
+  pastDeparture: 'The departure must be in the future',
   returnBeforeDeparture: 'expectedReturnAt must be after departureAt',
+  overlap: 'This hike overlaps another of your hikes',
 };
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -46,7 +48,8 @@ function dateTime(value, field) {
 
 /**
  * Body of POST /api/hikes → { destination, route, passagePoints, departureAt, expectedReturnAt }, or 400.
- * The departure may be the current minute (`nowLocal`), not earlier.
+ * The departure must be after the current minute (`nowLocal`): a hike is registered before it starts
+ * (PO issue #62, MH-20 clarification).
  */
 export function validateNewHike(body, nowLocal) {
   const fields = body !== null && typeof body === 'object' ? body : {};
@@ -57,7 +60,7 @@ export function validateNewHike(body, nowLocal) {
     departureAt: dateTime(fields.departureAt, 'departureAt'),
     expectedReturnAt: dateTime(fields.expectedReturnAt, 'expectedReturnAt'),
   };
-  if (hike.departureAt < nowLocal) throw new BadRequest(MESSAGES.pastDeparture);
+  if (hike.departureAt <= nowLocal) throw new BadRequest(MESSAGES.pastDeparture);
   if (hike.expectedReturnAt <= hike.departureAt) throw new BadRequest(MESSAGES.returnBeforeDeparture);
   return hike;
 }
@@ -95,20 +98,31 @@ export function toHike(hike, nowLocal) {
 }
 
 /**
- * Registers a planned hike for `hiker` (MH-20). No booking at the hut is needed and a hiker may have more than one
- * hike (pending PO, planning question 4). Returns the new hike: planned, or inProgress when it leaves this minute.
+ * True when two hikes share some time: [departureAt, expectedReturnAt) of one meets the other's. Touching hikes
+ * (one back at 12:00, the next leaving at 12:00) do not overlap. Hut-local times compare as text.
+ */
+export function overlaps(a, b) {
+  return a.departureAt < b.expectedReturnAt && b.departureAt < a.expectedReturnAt;
+}
+
+/**
+ * Registers a planned hike for `hiker` (MH-20). No booking at the hut is needed. The hike must not overlap another
+ * hike of the hiker that is not completed (PO issue #62: the latest one is refused); a completed or cancelled hike
+ * does not count. Read and write in one transaction, so two registrations at once cannot both pass the check.
+ * Returns the new hike, always planned (the departure is in the future).
  * @param {{ id: number }} hiker the logged-in hiker
  * @param {unknown} body { destination, route, passagePoints?, departureAt, expectedReturnAt }
- * @throws {BadRequest} invalid body, departure in the past, expected return not after the departure
+ * @throws {BadRequest} invalid body, departure not in the future, expected return not after the departure
+ * @throws {Conflict} the hike overlaps another of the hiker's hikes
  */
 export async function registerHike(hiker, body) {
   const current = now();
   const nowLocal = localDateTime(current);
   const hike = validateNewHike(body, nowLocal);
-  const saved = await hikeDao.create(await getDb(), {
-    ...hike,
-    hikerId: hiker.id,
-    createdAt: current.toISOString(),
+  const saved = await withTransaction(await getDb(), async (db) => {
+    const mine = await hikeDao.findByHiker(db, hiker.id);
+    if (mine.some((other) => !other.completedAt && overlaps(hike, other))) throw new Conflict(MESSAGES.overlap);
+    return hikeDao.create(db, { ...hike, hikerId: hiker.id, createdAt: current.toISOString() });
   });
   return toHike(saved, nowLocal);
 }

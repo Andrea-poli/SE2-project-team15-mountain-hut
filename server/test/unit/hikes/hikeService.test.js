@@ -10,6 +10,7 @@ import {
   listMyHikes,
   localDateTime,
   MESSAGES,
+  overlaps,
   registerHike,
   toHike,
   validateNewHike,
@@ -79,9 +80,11 @@ describe('validateNewHike', () => {
     refused({ expectedReturnAt: '2026-11-03 16:00' }, 'expectedReturnAt must be YYYY-MM-DDTHH:MM');
   });
 
-  it('accepts a departure at the current minute, refuses one a minute earlier', () => {
-    expect(validate({ departureAt: NOW }).departureAt).toBe(NOW);
+  it('accepts a departure one minute from now, refuses the current minute and earlier (PO issue #62)', () => {
+    expect(validate({ departureAt: '2026-11-02T10:01' }).departureAt).toBe('2026-11-02T10:01');
+    refused({ departureAt: NOW }, MESSAGES.pastDeparture);
     refused({ departureAt: '2026-11-02T09:59' }, MESSAGES.pastDeparture);
+    expect(MESSAGES.pastDeparture).toBe('The departure must be in the future');
   });
 
   it('requires the expected return after the departure', () => {
@@ -94,6 +97,25 @@ describe('validateNewHike', () => {
     for (const body of [undefined, null, 'Viso Mozzo', 42]) {
       expect(() => validateNewHike(body, NOW), String(body)).toThrow('destination is required');
     }
+  });
+});
+
+describe('overlaps', () => {
+  const hike = { departureAt: '2026-11-03T08:30', expectedReturnAt: '2026-11-03T16:00' };
+  const at = (departureAt, expectedReturnAt) => overlaps(hike, { departureAt, expectedReturnAt });
+
+  it('is true when the two hikes share some time, in both orders', () => {
+    expect(at('2026-11-03T08:30', '2026-11-03T16:00')).toBe(true); // the same
+    expect(at('2026-11-03T10:00', '2026-11-03T18:00')).toBe(true); // starts inside
+    expect(at('2026-11-03T07:00', '2026-11-03T09:00')).toBe(true); // ends inside
+    expect(at('2026-11-02T20:00', '2026-11-04T08:00')).toBe(true); // around it, over several days
+    expect(overlaps({ departureAt: '2026-11-03T11:00', expectedReturnAt: '2026-11-03T12:00' }, hike)).toBe(true);
+  });
+
+  it('is false for touching or separate hikes', () => {
+    expect(at('2026-11-03T16:00', '2026-11-03T18:00')).toBe(false); // leaves when the other is back
+    expect(at('2026-11-03T06:00', '2026-11-03T08:30')).toBe(false); // back when the other leaves
+    expect(at('2026-11-04T08:30', '2026-11-04T16:00')).toBe(false); // the next day
   });
 });
 
@@ -204,10 +226,25 @@ describe('registerHike and listMyHikes', () => {
 
   it('lists only the hiker\'s own hikes, with the state at this minute', async () => {
     await registerHike(other, { ...HIKE, destination: 'Not mine' });
-    await registerHike(hiker, { ...HIKE, departureAt: NOW, expectedReturnAt: '2026-11-02T18:00' });
+    await registerHike(hiker, { ...HIKE, departureAt: '2026-11-02T10:01', expectedReturnAt: '2026-11-02T18:00' });
 
     expect((await listMyHikes(hiker)).map(({ destination, state }) => [destination, state])).toEqual([
-      ['Rifugio Quintino Sella', 'inProgress'],
+      ['Rifugio Quintino Sella', 'planned'],
     ]);
+  });
+
+  it('refuses with 409 a hike overlapping another not completed hike of the hiker, and saves nothing', async () => {
+    await registerHike(hiker, HIKE); // 3 Nov 08:30 – 16:00
+
+    await expect(registerHike(hiker, { ...HIKE, destination: 'Viso Mozzo', departureAt: '2026-11-03T12:00',
+      expectedReturnAt: '2026-11-03T18:00' })).rejects.toMatchObject({ status: 409, message: MESSAGES.overlap });
+    expect(await listMyHikes(hiker)).toHaveLength(1);
+  });
+
+  it('lets a completed hike be overlapped', async () => {
+    const first = await registerHike(hiker, HIKE);
+    await hikeDao.complete(await getDb(), first.id, '2026-11-02T09:00:00.000Z'); // cancelled
+
+    await expect(registerHike(hiker, HIKE)).resolves.toMatchObject({ state: 'planned' });
   });
 });

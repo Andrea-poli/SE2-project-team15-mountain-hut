@@ -70,8 +70,9 @@ function validateHike(values) {
   if (!validDateTime(values.expectedReturnAt)) {
     errors.expectedReturnAt = 'Expected return must include a valid date and time';
   }
-  if (validDateTime(values.departureAt) && values.departureAt < currentLocalDateTime()) {
-    errors.departureAt = 'Departure cannot be in the past';
+  // PO issue #62: a hike is registered before it starts, so the current minute is refused too.
+  if (validDateTime(values.departureAt) && values.departureAt <= currentLocalDateTime()) {
+    errors.departureAt = 'Departure must be in the future';
   }
   if (
     validDateTime(values.departureAt) &&
@@ -149,6 +150,10 @@ export default function RegisterHikePage() {
         } else {
           showGeneralError(err.message);
         }
+      } else if (err.status === 409) {
+        // PO issue #62: the hike overlaps another of the hiker's hikes; the times are what to change.
+        setErrors({ departureAt: err.message });
+        focusField('departureAt');
       } else {
         showGeneralError(err.message);
       }
@@ -231,7 +236,7 @@ export default function RegisterHikePage() {
                 name="departureAt"
                 type="datetime-local"
                 label="Departure"
-                help="Use hut local time. Departure may be this minute, but not earlier."
+                help="Use hut local time. The departure must be in the future."
                 icon={CalendarDays}
                 value={values.departureAt}
                 onChange={updateValue}

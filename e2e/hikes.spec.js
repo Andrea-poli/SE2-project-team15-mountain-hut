@@ -92,30 +92,37 @@ test.describe('Register a hike and My hikes', () => {
 
     await field(page, 'Destination').fill('Lago Bianco');
     await field(page, 'Route').fill('Down to the lake and back');
-    await field(page, 'Departure').fill('2026-11-02T09:00'); // an hour ago
+    await field(page, 'Departure').fill('2026-11-02T10:00'); // this very minute: not before the hike (PO #62)
     await field(page, 'Expected return').fill('2026-11-02T08:00');
     await registerButton(page).click();
-    await expect(page.getByText('Departure cannot be in the past')).toBeVisible();
+    await expect(page.getByText('Departure must be in the future')).toBeVisible();
     await expect(page.getByText('Expected return must be after departure')).toBeVisible();
     await expect(page).toHaveURL('/hikes/register');
     expect(await myHikes(page)).toEqual([]);
   });
 
-  test('a hike leaving this very minute is already in progress', async ({ page }) => {
+  test('a hike overlapping another of the hiker\'s hikes is refused under Departure (PO #62)', async ({ page }) => {
     await registerHiker(page.request);
+    await hikeByApi(page, { destination: 'Lago Bianco' }); // Thu 5 Nov 08:00 – 12:00
     await page.goto('/hikes/register');
 
-    await field(page, 'Destination').fill('Lago Bianco');
-    await field(page, 'Route').fill('Down to the lake and back');
-    await field(page, 'Departure').fill('2026-11-02T10:00');
-    await field(page, 'Expected return').fill('2026-11-02T12:00');
+    await field(page, 'Destination').fill("Punta dell'Aquila");
+    await field(page, 'Route').fill('Climb from the hut to the summit');
+    await field(page, 'Departure').fill('2026-11-05T10:00');
+    await field(page, 'Expected return').fill('2026-11-05T16:00');
     await registerButton(page).click();
 
+    await expect(page.getByText('This hike overlaps another of your hikes')).toBeVisible();
+    await expect(field(page, 'Departure')).toBeFocused();
+    await expect(page).toHaveURL('/hikes/register');
+    await expectAccessible(page);
+    expect((await myHikes(page)).map((h) => h.destination)).toEqual(['Lago Bianco']);
+
+    // Leaving when the other is back: no overlap.
+    await field(page, 'Departure').fill('2026-11-05T12:00');
+    await registerButton(page).click();
     await expect(page).toHaveURL('/my-hikes');
-    const inProgress = page.getByRole('region', { name: 'In progress' });
-    await expect(inProgress.getByRole('heading', { name: 'Lago Bianco' })).toBeVisible();
-    await expect(inProgress).toContainText('Mon 2 Nov 10:00 – 12:00');
-    await expect(page.getByRole('region', { name: 'Upcoming' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Upcoming' }).getByRole('listitem')).toHaveCount(2);
   });
 
   test('My hikes shows only the hiker\'s own hikes; a new hiker is offered to register one', async ({ page }) => {

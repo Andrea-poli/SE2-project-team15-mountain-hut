@@ -8,13 +8,14 @@
 //  R2  A suggested hike fills destination, route and passage points (empty when it has none); editing a field
 //      keeps it; going back to "Choose a suggested hike" clears the texts it filled in.
 //  R3  Client checks on submit, each error on its field, focus on the first one, nothing sent: destination and
-//      route required, limits 100 / 500 / 500 after trimming, departure and return required, departure not in the
-//      past (this minute is accepted), return after the departure.
+//      route required, limits 100 / 500 / 500 after trimming, departure and return required, departure in the
+//      future (this minute refused, PO issue #62), return after the departure.
 //  R4  "Register hike" sends registerHike() with the texts trimmed and empty passage points as null, then goes to
 //      My hikes, which says which hike was registered. While sending, the button says "Registering…" and a second
 //      submit sends nothing.
 //  R5  Server refusals: a 400 that the client checks explain (e.g. the departure minute passed meanwhile) goes on
-//      that field; any other refusal → role=alert with the server message.
+//      that field; a 409 (the hike overlaps another of the hiker's hikes, PO issue #62) goes on Departure with the
+//      server message; any other refusal → role=alert with the server message.
 //  R6  With something typed, reloading or closing the tab asks first (the browser's own prompt).
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -211,17 +212,19 @@ describe('R3 client checks', () => {
     expect(hikesApi.registerHike).not.toHaveBeenCalled();
   });
 
-  it('refuses a departure in the past, accepts this very minute', async () => {
+  it('refuses a departure in the past and this very minute, accepts one minute from now', async () => {
     vi.mocked(hikesApi.registerHike).mockResolvedValue(hike());
     await renderRegister();
     await fillValidHike();
-    setDateTime(field.departure(), '2026-11-03T09:59');
 
-    await userEvent.click(submitButton());
-    expect(errorOf(field.departure())).toHaveTextContent('Departure cannot be in the past');
+    for (const value of ['2026-11-03T09:59', '2026-11-03T10:00']) {
+      setDateTime(field.departure(), value);
+      await userEvent.click(submitButton());
+      expect(errorOf(field.departure())).toHaveTextContent('Departure must be in the future');
+    }
     expect(hikesApi.registerHike).not.toHaveBeenCalled();
 
-    setDateTime(field.departure(), '2026-11-03T10:00');
+    setDateTime(field.departure(), '2026-11-03T10:01');
     await userEvent.click(submitButton());
     expect(hikesApi.registerHike).toHaveBeenCalledTimes(1);
   });
@@ -309,17 +312,32 @@ describe('R5 server refusals', () => {
   it('puts a 400 on its field when the client checks explain it (the departure minute passed meanwhile)', async () => {
     await renderRegister();
     await fillValidHike();
-    setDateTime(field.departure(), '2026-11-03T10:00');
+    setDateTime(field.departure(), '2026-11-03T10:01');
     vi.mocked(hikesApi.registerHike).mockImplementation(async () => {
       vi.setSystemTime(new Date(2026, 10, 3, 10, 1)); // one minute later, on the server
-      throw new ApiError(400, 'The departure cannot be in the past');
+      throw new ApiError(400, 'The departure must be in the future');
     });
 
     await userEvent.click(submitButton());
 
-    await waitFor(() => expect(errorOf(field.departure())).toHaveTextContent('Departure cannot be in the past'));
+    await waitFor(() => expect(errorOf(field.departure())).toHaveTextContent('Departure must be in the future'));
     expect(field.departure()).toHaveFocus();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('puts a 409 (overlapping hike) on Departure with the server message, and focuses it', async () => {
+    vi.mocked(hikesApi.registerHike).mockRejectedValue(new ApiError(409, 'This hike overlaps another of your hikes'));
+    await renderRegister();
+    await fillValidHike();
+
+    await userEvent.click(submitButton());
+
+    await waitFor(() =>
+      expect(errorOf(field.departure())).toHaveTextContent('This hike overlaps another of your hikes'),
+    );
+    expect(field.departure()).toHaveFocus();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(submitButton()).toBeEnabled();
   });
 
   it('shows a 400 the client checks do not explain as an alert with the server message', async () => {
