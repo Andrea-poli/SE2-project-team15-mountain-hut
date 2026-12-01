@@ -3,6 +3,8 @@
 //     → 201 Hike | 400 | 401 | 403
 //   GET  /api/hikes
 //     → 200 Hike[] | 401 | 403
+//   POST /api/hikes/{id}/complete – MH-22
+//     → 200 Hike (completed) | 400 | 401 | 403 | 404 | 409 already completed
 import { apiFetch, useMocks } from './client.js';
 
 const mocks = () =>
@@ -20,4 +22,14 @@ export async function registerHike(hike) {
 export async function listMyHikes() {
   if (useMocks) return (await mocks()).listMyHikes();
   return apiFetch('/api/hikes');
+}
+
+/**
+ * Completes a hike of the logged-in hiker (MH-22): the safe arrival of a hike in progress, or the cancellation of a
+ * planned one (`cancelled` true). Resolves to the hike, now completed. Throws ApiError (404 unknown or not yours,
+ * 409 already completed).
+ */
+export async function completeHike(id) {
+  if (useMocks) return (await mocks()).completeHike(id);
+  return apiFetch(`/api/hikes/${encodeURIComponent(id)}/complete`, { method: 'POST' });
 }
