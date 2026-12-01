@@ -57,7 +57,14 @@ describe('PageLayout', () => {
     vi.mocked(authApi.me).mockResolvedValue(hiker);
     renderLayout();
     expect(await within(navbar()).findByText('Hannah')).toBeInTheDocument();
-    expect(linkNames()).toEqual(['Mountain Hut', 'Check availability', 'Book a table', 'My bookings']); // MH-06 FE1
+    expect(linkNames()).toEqual([
+      'Mountain Hut',
+      'Check availability',
+      'Book a table',
+      'My bookings',
+      'Register a hike',
+      'My hikes',
+    ]); // MH-20 FE1/FE2
     expect(within(navbar()).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
   });
 
