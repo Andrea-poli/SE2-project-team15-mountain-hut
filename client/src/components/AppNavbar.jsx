@@ -83,6 +83,11 @@ export default function AppNavbar() {
                 New reservation
               </NavItem>
             )}
+            {!loading && isStaff && (
+              <NavItem to={routes.staffActiveHikes} icon={Footprints}>
+                Active hikes
+              </NavItem>
+            )}
             {/* MH-11: meal times and menus, for everyone (guests, hikers and staff). */}
             {!loading && (
               <NavItem to={routes.meals} icon={Soup}>
