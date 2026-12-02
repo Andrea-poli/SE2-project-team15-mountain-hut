@@ -1,4 +1,5 @@
-// MH-20 FT1 – api/hikes.js, from the contract (openapi registerHike, listMyHikes): each function calls its endpoint
+// MH-20 FT1 – api/hikes.js, from the contract (openapi registerHike, listMyHikes; completeHike: MH-22 FT1): each
+// function calls its endpoint
 // through apiFetch; with VITE_USE_MOCKS=true it answers from api/mocks/hikes.js (replaced here, as in
 // bookings.test.js) and sends no request. useMocks is read when the module loads: vi.resetModules.
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -76,6 +77,32 @@ describe('api/hikes', () => {
       expect(refused).toMatchObject({ status: 400, message: 'The departure must be in the future' });
       await expect(api.listMyHikes()).rejects.toMatchObject({ status: 403, message: 'Only hikers have hikes' });
     });
+
+    // MH-22 FT1
+    it('completeHike posts to /api/hikes/{id}/complete, with no body, and answers the completed Hike', async () => {
+      const completed = { ...HIKE, state: 'completed', cancelled: true, completedAt: '2026-11-03T09:30:00.000Z' };
+      const fetch = vi.fn().mockResolvedValue(reply(200, completed));
+      vi.stubGlobal('fetch', fetch);
+      const api = await load(false);
+
+      await expect(api.completeHike(12)).resolves.toEqual(completed);
+      const [path, init] = fetch.mock.lastCall;
+      expect(path).toBe('/api/hikes/12/complete');
+      expect(init.method).toBe('POST');
+      expect(init.body).toBeUndefined();
+    });
+
+    it.each([
+      [404, 'Hike not found'],
+      [409, 'The hike is already completed'],
+    ])('completeHike passes on %i as an ApiError with the server message', async (status, message) => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(status, { error: message })));
+      const api = await load(false);
+
+      const refused = await api.completeHike(12).catch((e) => e);
+      expect(refused).toBeInstanceOf(api.ApiError);
+      expect(refused).toMatchObject({ status, message });
+    });
   });
 
   describe('with mocks (VITE_USE_MOCKS=true)', () => {
@@ -85,6 +112,7 @@ describe('api/hikes', () => {
       const mockHikes = {
         registerHike: vi.fn().mockResolvedValue(HIKE),
         listMyHikes: vi.fn().mockResolvedValue([HIKE]),
+        completeHike: vi.fn().mockResolvedValue(HIKE),
       };
       vi.doMock('../../../src/api/mocks/hikes.js', () => mockHikes);
       const api = await load(true);
@@ -92,6 +120,8 @@ describe('api/hikes', () => {
       await expect(api.registerHike(NEW_HIKE)).resolves.toEqual(HIKE);
       expect(mockHikes.registerHike).toHaveBeenCalledWith(NEW_HIKE);
       await expect(api.listMyHikes()).resolves.toEqual([HIKE]);
+      await expect(api.completeHike(12)).resolves.toEqual(HIKE);
+      expect(mockHikes.completeHike).toHaveBeenCalledWith(12);
       expect(fetch).not.toHaveBeenCalled();
     });
 
@@ -100,6 +130,7 @@ describe('api/hikes', () => {
     it.each([
       ['registerHike', (m) => m.registerHike(NEW_HIKE)],
       ['listMyHikes', (m) => m.listMyHikes()],
+      ['completeHike', (m) => m.completeHike(12)],
     ])('%s never loads the mock when VITE_USE_MOCKS is not "true"', async (_name, call) => {
       const module = await load(true);
       vi.stubEnv('VITE_USE_MOCKS', 'false');
