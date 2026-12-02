@@ -1,4 +1,4 @@
-// Mock of POST /api/hikes (VITE_USE_MOCKS=true): mirrors the contract without a server.
+// Mock of /api/hikes (VITE_USE_MOCKS=true): mirrors the contract without a server.
 import { ApiError } from '../client.js';
 
 const USER_KEY = 'mh-mock-user';
@@ -217,4 +217,27 @@ export async function listMyHikes() {
       }
       return a.departureAt.localeCompare(b.departureAt) || a.id - b.id;
     });
+}
+
+export async function completeHike(id) {
+  await wait();
+  const user = currentUser();
+  if (!user) throw new ApiError(401, 'You need to log in');
+  if (user.role !== 'hiker') throw new ApiError(403, 'Only hikers can complete a hike');
+  if (!/^[1-9]\d*$/.test(String(id))) throw new ApiError(400, 'id must be a positive integer');
+
+  const hikes = readHikes();
+  const hike = hikes.find((saved) => saved.id === Number(id) && saved.hikerId === user.id);
+  if (!hike) throw new ApiError(404, 'Hike not found'); // also another hiker's
+  if (hike.completedAt) throw new ApiError(409, 'The hike is already completed');
+
+  // Completed before its departure: for the PO the hike has been cancelled (MH-22 clarification, PO issue #53).
+  const completed = {
+    ...hike,
+    state: 'completed',
+    cancelled: localNow() < hike.departureAt,
+    completedAt: new Date().toISOString(),
+  };
+  saveHikes(hikes.map((saved) => (saved.id === completed.id ? completed : saved)));
+  return publicHike(completed);
 }
