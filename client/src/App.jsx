@@ -19,6 +19,7 @@ import MyBookingsPage from './pages/hiker/MyBookingsPage.jsx';
 import CheckAvailabilityPage from './pages/public/CheckAvailabilityPage.jsx';
 import HomePage from './pages/public/HomePage.jsx';
 import LoginPage from './pages/public/LoginPage.jsx';
+import MealsPage from './pages/public/MealsPage.jsx';
 import ActiveHikesPage from './pages/staff/ActiveHikesPage.jsx';
 import NewSlotPage from './pages/staff/NewSlotPage.jsx';
 import SlotsWeekPage from './pages/staff/SlotsWeekPage.jsx';
@@ -36,6 +37,7 @@ export default function App() {
         <Route element={<PageLayout />}>
           {/* Public */}
           <Route path={routes.home} element={<HomePage />} />
+          <Route path={routes.meals} element={<MealsPage />} />
           <Route path={routes.checkAvailability} element={<CheckAvailabilityPage />} />
           <Route path={routes.login} element={<LoginPage />} />
           <Route

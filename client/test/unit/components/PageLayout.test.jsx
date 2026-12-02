@@ -46,20 +46,20 @@ describe('PageLayout', () => {
     expect(linkNames()).toEqual(['Mountain Hut']);
   });
 
-  it('guest: Check availability, Log in, Register', async () => {
+  it('guest: Meals, Check availability, Log in, Register', async () => {
     vi.mocked(authApi.me).mockRejectedValue(new ApiError(401, 'Not logged in'));
     renderLayout();
     await within(navbar()).findByRole('link', { name: 'Log in' });
-    expect(linkNames()).toEqual(['Mountain Hut', 'Check availability', 'Log in', 'Register']);
+    expect(linkNames()).toEqual(['Mountain Hut', 'Meals', 'Check availability', 'Log in', 'Register']);
   });
 
-  it('hiker: Check availability, Book a table, My bookings, name and Log out', async () => {
+  it('hiker: Meals, Book a table, My bookings, Register a hike, My hikes, name and Log out', async () => {
     vi.mocked(authApi.me).mockResolvedValue(hiker);
     renderLayout();
     expect(await within(navbar()).findByText('Hannah')).toBeInTheDocument();
     expect(linkNames()).toEqual([
       'Mountain Hut',
-      'Check availability',
+      'Meals',
       'Book a table',
       'My bookings',
       'Register a hike',
@@ -68,7 +68,7 @@ describe('PageLayout', () => {
     expect(within(navbar()).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
   });
 
-  it('employee and warden: the staff entries and Check availability, and the logo leads to the slots', async () => {
+  it('employee and warden: the staff entries, Meals and Check availability, and the logo leads to the slots', async () => {
     for (const user of [employee, warden]) {
       vi.mocked(authApi.me).mockResolvedValue(user);
       const { unmount } = renderPage(<p>Page content</p>, { path: '/x', layout: <PageLayout /> });
@@ -78,6 +78,7 @@ describe('PageLayout', () => {
         'Slots',
         'New reservation',
         'Active hikes',
+        'Meals',
         'Check availability',
       ]);
       expect(within(navbar()).getByRole('link', { name: 'Mountain Hut' })).toHaveAttribute('href', '/staff/slots');

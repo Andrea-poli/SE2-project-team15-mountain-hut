@@ -17,11 +17,15 @@
 // - party size: a whole number, at least 1, no upper limit (PO, issue #27).
 // MH-06 (Change booking) adds two optional props, unused by Book and Check availability: currentSlotId and
 // minNoticeHours (48 h change window, PO issue #43). MH-07 (staff reservation) adds untilStart: no 2-hour rule.
-import { CalendarDays, Clock, Users } from 'lucide-react';
+// MH-11: a prefilled slot that cannot be chosen (e.g. a link from the Meals page to a meal that has filled up or
+// closed meanwhile) is still dropped, but a line under Time says which one and why, until a time or date is picked.
+import { CalendarDays, Clock, TriangleAlert, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import Alert from 'react-bootstrap/Alert';
 import Form from 'react-bootstrap/Form';
 import { listPublicSlots } from '../api/publicSlots.js';
 import { isIsoDate, toIsoDate } from '../utils/dates.js';
+import { formatTimeRange } from '../utils/format.js';
 import {
   isSelectableState,
   pickerSlotState,
@@ -61,6 +65,19 @@ function timeHelp(minNoticeHours, untilStart) {
   if (minNoticeHours) return `Full slots and slots starting in less than ${minNoticeHours} hours cannot be chosen.`;
   if (untilStart) return 'Full slots and slots that have already started cannot be chosen.';
   return 'Full slots and slots starting in less than 2 hours cannot be chosen.';
+}
+
+/**
+ * The line about a dropped prefilled slot, reason first: e.g. "Dinner (19:00 – 20:30) is full. Choose another time
+ * or another day." `state` is its option state (slotOptionState): full, tooLate or tooSoon (MH-06, minNoticeHours).
+ */
+function droppedSlotText({ label, startTime, endTime }, state, minNoticeHours) {
+  const time = formatTimeRange(startTime, endTime);
+  const name = label ? `${label} (${time})` : time;
+  const next = 'Choose another time or another day.';
+  if (state === 'full') return `${name} is full. ${next}`;
+  if (state === 'tooSoon') return `${name} starts in less than ${minNoticeHours} hours. ${next}`;
+  return `${name}: booking is closed. ${next}`;
 }
 
 /**
@@ -111,13 +128,25 @@ export default function SlotPicker({
     if (staleSlot) onChange({ ...value, slotId: null });
   }, [staleSlot, value, onChange]);
 
+  // The dropped slot, when it is a slot of this day that cannot be chosen (an unknown id is dropped silently), kept
+  // with its day so the line goes away on another date. Staff (untilStart) keep the silent drop. Stored while
+  // rendering (React's "adjust state on a prop change" pattern): the next render no longer has the slotId.
+  const [dropped, setDropped] = useState(null);
+  const droppedText = staleSlot && chosen && !untilStart ? droppedSlotText(chosen, stateOf(chosen), minNoticeHours) : null;
+  if (droppedText && (dropped?.date !== value.date || dropped?.text !== droppedText)) {
+    setDropped({ date: value.date, text: droppedText });
+  }
+  const droppedMessage = dropped?.date === value.date && value.slotId == null ? dropped.text : null;
+
   function set(field, fieldValue) {
+    if (field !== 'partySize') setDropped(null); // a time or a date picked by the user: the line is no longer news
     // A new day empties the time: the slots are not the same.
     const next = field === 'date' ? { ...value, date: fieldValue, slotId: null } : { ...value, [field]: fieldValue };
     onChange(next);
   }
 
   const timeHelpId = `${ids.slotId}-help`;
+  const droppedId = `${ids.slotId}-dropped`;
   const timeErrorId = errors.slotId ? `${ids.slotId}-error` : undefined;
 
   return (
@@ -155,7 +184,7 @@ export default function SlotPicker({
               required
               isInvalid={Boolean(errors.slotId)}
               aria-invalid={errors.slotId ? true : undefined}
-              aria-describedby={[timeErrorId, timeHelpId].filter(Boolean).join(' ')}
+              aria-describedby={[timeErrorId, droppedMessage && droppedId, timeHelpId].filter(Boolean).join(' ')}
             >
               <option value="">{slots ? 'Choose a time' : 'Choose a date first'}</option>
               {slots?.map((slot) => {
@@ -171,6 +200,19 @@ export default function SlotPicker({
               <Form.Control.Feedback type="invalid" id={timeErrorId}>
                 {errors.slotId}
               </Form.Control.Feedback>
+            )}
+            {/* A warning, not a field error: amber, not red, no aria-invalid; role="status" announces it (as the
+                app's success messages). Bootstrap's warning text #664d03 on #fff3cd is 7.2:1. */}
+            {droppedMessage && (
+              <Alert
+                id={droppedId}
+                variant="warning"
+                role="status"
+                className="d-flex align-items-start gap-2 small px-2 py-1 mt-1 mb-1"
+              >
+                <TriangleAlert aria-hidden="true" size={16} className="flex-shrink-0 mt-1" />
+                {droppedMessage}
+              </Alert>
             )}
             <Form.Text id={timeHelpId} className="d-block">
               {timeHelp(minNoticeHours, untilStart)}

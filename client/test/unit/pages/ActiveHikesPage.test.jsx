@@ -405,7 +405,7 @@ describe('Active hikes – navbar (N)', () => {
     ['a guest', null],
   ])('has no "Active hikes" for %s', async (_who, user) => {
     renderLayout(user);
-    await within(navbar()).findByRole('link', { name: 'Check availability' });
+    await within(navbar()).findByRole('link', { name: 'Meals' }); // every role has it (MH-11): the navbar is loaded
 
     expect(within(navbar()).queryByRole('link', { name: 'Active hikes' })).not.toBeInTheDocument();
   });

@@ -4,6 +4,7 @@
 export const routes = {
   home: '/',
   checkAvailability: '/availability', // provisional: to be confirmed with the team
+  meals: '/meals', // MH-11: meal times and menus, public
   login: '/login',
   register: '/register',
   book: '/book',
