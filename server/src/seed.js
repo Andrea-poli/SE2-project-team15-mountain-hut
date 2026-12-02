@@ -29,7 +29,9 @@
 //   MH-20/21/22 hikes, in hours from now (rounded down to the quarter hour): active (Hannah, back in 4 h; Anna,
 //   back tomorrow) and overdue (Luca, back 1 h ago) in the staff's Active hikes, earliest return first; Hannah
 //   (hiker@example.com) also has a planned hike tomorrow (to complete = cancel, MH-22), a cancelled one and a
-//   completed one; Marco has a completed one.
+//   completed one; Marco has a completed one. Giulia (back in 3 h) and Paolo (back in 6 h) are out too:
+//   e2e/completeHike.spec.js confirms their safe arrival (desktop Giulia, phone Paolo), so nothing else may rely on
+//   them; e2e/activeHikes.spec.js relies on Luca, Hannah and Anna.
 import * as bookingDao from './dao/bookingDao.js';
 import * as hikeDao from './dao/hikeDao.js';
 import * as slotDao from './dao/slotDao.js';
@@ -49,6 +51,12 @@ export const USERS = [
   { key: 'marco', firstName: 'Marco', lastName: 'Rossi', email: 'marco.rossi@example.com', password: 'hikerpass', phone: '+393401234567', role: 'hiker' },
   { key: 'anna', firstName: 'Anna', lastName: 'Bianchi', email: 'anna.bianchi@example.com', password: 'hikerpass', phone: '+393471234567', role: 'hiker' },
   { key: 'luca', firstName: 'Luca', lastName: 'Verdi', email: 'luca.verdi@example.com', password: 'hikerpass', phone: '+41791234567', role: 'hiker' },
+  // MH-21 / MH-22: two more hikers out on a hike (e2e/completeHike.spec.js confirms their safe arrival).
+  { key: 'giulia', firstName: 'Giulia', lastName: 'Neri', email: 'giulia.neri@example.com', password: 'hikerpass',
+    phone: '+393405550142', notes: 'First time above 3000 m', emergencyContact: 'Matteo Neri +393405550143',
+    role: 'hiker' },
+  { key: 'paolo', firstName: 'Paolo', lastName: 'Russo', email: 'paolo.russo@example.com', password: 'hikerpass',
+    phone: '+393475550188', emergencyContact: 'Elena Russo +393475550189', role: 'hiker' },
   // MH-07: temporary hiker (phone booking only, cannot log in: no email, no password).
   { key: 'giorgio', firstName: 'Giorgio', lastName: 'Montano', phone: '+393405556789', role: 'hiker' },
 ];
@@ -153,6 +161,11 @@ export const HIKES = [
     passagePoints: 'Lago Chiaretto, Colle del Viso', departure: -2, expectedReturn: 4, createdHoursAgo: 20 },
   { hiker: 'anna', destination: 'Rifugio Vallanta', route: 'Giro del Monviso, first two stages',
     passagePoints: 'Passo San Chiaffredo, Passo di Vallanta', departure: -3, expectedReturn: 31, createdHoursAgo: 26 },
+  // Giulia and Paolo: out for the day, for the safe arrival E2E (e2e/completeHike.spec.js).
+  { hiker: 'giulia', destination: 'Lago Superiore', route: 'from Pian del Re along the Po springs',
+    passagePoints: 'Pian del Re, Lago Fiorenza', departure: -1, expectedReturn: 3, createdHoursAgo: 16 },
+  { hiker: 'paolo', destination: 'Rifugio Giacoletti', route: 'from Pian del Re via the Losetta valley',
+    departure: -2, expectedReturn: 6, createdHoursAgo: 18 },
   // Hannah: planned tomorrow (not active yet), cancelled before it started, completed two days ago.
   { hiker: 'hannah', destination: 'Colle delle Traversette', route: 'via the Buco di Viso tunnel',
     passagePoints: 'Lago Chiaretto', departure: 22, expectedReturn: 30, createdHoursAgo: 2 },

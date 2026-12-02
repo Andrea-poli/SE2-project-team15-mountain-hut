@@ -55,7 +55,7 @@ Demo cases, ready to show:
 | Menus with bold, italic, lists and sub-items (MH-10) | 3 and 2 days ago, yesterday's dinner, today's lunch, lunch and dinner in 2 days and in 3 days; past menus stay fixed (PO #59) |
 | Reuse a previous menu (MH-10) | any slot without a menu, e.g. tomorrow or from day 4: "previous menus" lists each text once (the fondue is on two past dinners) |
 | Meal times and menus, also as a guest (MH-11) | the meals page: this week has slots with and without a menu |
-| Active hikes, earliest return first, one overdue (MH-21) | staff: Luca Verdi (back 1 h ago), Hannah Hiker (back in 4 h), Anna Bianchi (back tomorrow) |
+| Active hikes, earliest return first, one overdue (MH-21) | staff: Luca Verdi (back 1 h ago), Giulia Neri (back in 3 h), Hannah Hiker (back in 4 h), Paolo Russo (back in 6 h), Anna Bianchi (back tomorrow) |
 | My hikes: in progress, planned, cancelled, completed (MH-20, MH-22) | `hiker@example.com`: back safely on the hike in progress, or complete the planned one tomorrow to cancel it |
 
 | Role | Email | Password |
@@ -64,7 +64,7 @@ Demo cases, ready to show:
 | Employee | `employee@example.com` | `employeepass` |
 | Warden | `warden@example.com` | `wardenpass` |
 
-Other hikers with bookings: `marco.rossi@example.com`, `anna.bianchi@example.com`, `luca.verdi@example.com` (password `hikerpass`). The same accounts work in mock mode (`VITE_USE_MOCKS=true`). Passwords are stored hashed (salt + scrypt): plain demo passwords are written only here.
+Other hikers with bookings: `marco.rossi@example.com`, `anna.bianchi@example.com`, `luca.verdi@example.com`; out on a hike: `giulia.neri@example.com`, `paolo.russo@example.com` (password `hikerpass` for all). The same accounts work in mock mode (`VITE_USE_MOCKS=true`). Passwords are stored hashed (salt + scrypt): plain demo passwords are written only here.
 
 ## Scripts (from the root)
 

@@ -221,7 +221,9 @@ describe('demo data seed – menus and hikes', () => {
     const active = await hikeDao.findActive(db, nowLocal);
     expect(active.map(({ hiker, expectedReturnAt }) => [hiker.email, expectedReturnAt])).toEqual([
       ['luca.verdi@example.com', '2026-11-02T09:00'], // overdue: back 1 h ago, still active
+      ['giulia.neri@example.com', '2026-11-02T13:00'],
       ['hiker@example.com', '2026-11-02T14:00'],
+      ['paolo.russo@example.com', '2026-11-02T16:00'],
       ['anna.bianchi@example.com', '2026-11-03T17:00'], // back tomorrow
     ]);
     expect(active.find(({ hiker }) => hiker.email === 'hiker@example.com').hiker).toMatchObject({
@@ -248,7 +250,9 @@ describe('demo data seed – menus and hikes', () => {
     const active = await hikeDao.findActive(db, '2026-11-02T23:52');
     expect(active.map(({ departureAt, expectedReturnAt }) => [departureAt, expectedReturnAt])).toEqual([
       ['2026-11-02T17:45', '2026-11-02T22:45'],
+      ['2026-11-02T22:45', '2026-11-03T02:45'],
       ['2026-11-02T21:45', '2026-11-03T03:45'],
+      ['2026-11-02T21:45', '2026-11-03T05:45'],
       ['2026-11-02T20:45', '2026-11-04T06:45'],
     ]);
     const planned = await db.all(
