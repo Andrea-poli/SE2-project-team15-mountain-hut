@@ -13,10 +13,9 @@ import { BadRequest } from '../errors.js';
 import { sendMail } from '../notifications/mailer.js';
 import { passwordResetEmail } from '../notifications/templates/passwordReset.js';
 import { endSessionsOf } from '../session.js';
-import { MESSAGES as AUTH_MESSAGES, MIN_PASSWORD_LENGTH, hashPassword } from './authService.js';
+import { MESSAGES as AUTH_MESSAGES, EMAIL_RE, MIN_PASSWORD_LENGTH, hashPassword } from './authService.js';
 
 export const RESET_LINK_HOURS = 24;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const MESSAGES = {
   invalidEmail: 'Enter a valid email',

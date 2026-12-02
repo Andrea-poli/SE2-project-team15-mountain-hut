@@ -2,7 +2,9 @@
 // The rules are the same as the mock server (api/mocks/auth.js), which imports the limits from here.
 // The mobile number check is in utils/phone.js (it needs libphonenumber-js).
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// The parts of the domain cannot contain dots, so there is one way to match and no backtracking on long inputs
+// (SonarCloud S8786, TD1). Same check as the server (authService.js); the mock imports it from here.
+export const EMAIL_RE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
 export const MIN_PASSWORD_LENGTH = 8;
 

@@ -179,8 +179,14 @@ server/test/          setupTestDb.js (temporary DB per file), helpers/, unit/, i
 client/src/           React app (App.jsx is a placeholder until U7 Common UI)
 client/test/          unit tests (React Testing Library)
 e2e/                  Playwright tests, one spec per story; helpers/ clock.js, axe.js, layout.js
-docs/                 manual tests
+docs/                 manual tests, API contract (openapi.yaml), technical debt strategy (TD_strategy.md)
 ```
+
+## Technical debt
+
+SonarCloud checks every pull request and `main`; the quality gate on new code is part of the Definition of Done.
+How we prioritise, fix, accept or mark issues, and the decisions of each sprint, are in
+[docs/TD_strategy.md](docs/TD_strategy.md).
 
 ## License
 
