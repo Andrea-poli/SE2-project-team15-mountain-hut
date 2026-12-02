@@ -224,6 +224,16 @@ describe('SlotPicker', () => {
     expect(screen.getByLabelText('Number of people')).toHaveValue(2);
   });
 
+  it.each([
+    [11, 'Dinner – 1st turn (19:00 – 20:30) is full. Choose another time or another day.'],
+    [12, '21:00 – 22:30: booking is closed. Choose another time or another day.'],
+  ])('explains why a prefilled slot cannot be booked (slot %i)', async (slotId, warning) => {
+    renderPicker({ initial: { date: '2026-11-06', slotId, partySize: '2' } });
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(warning));
+    expect(timeMenu()).toHaveValue('');
+  });
+
   it('explains when a prefilled slot is within the minimum notice period', async () => {
     renderPicker({
       initial: { date: '2026-11-04', slotId: 10, partySize: '2' },
@@ -236,6 +246,26 @@ describe('SlotPicker', () => {
       ),
     );
     await waitFor(() => expect(timeMenu()).toHaveValue(''));
+  });
+
+  it('clears the dropped-slot warning when another time is chosen', async () => {
+    const warning = 'Dinner – 1st turn (19:00 – 20:30) is full. Choose another time or another day.';
+    renderPicker({ initial: { date: '2026-11-06', slotId: 11, partySize: '2' } });
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(warning));
+
+    await userEvent.selectOptions(timeMenu(), '10');
+    expect(screen.queryByText(warning)).not.toBeInTheDocument();
+    expect(timeMenu()).toHaveValue('10');
+  });
+
+  it('clears the dropped-slot warning when another date is chosen', async () => {
+    const warning = 'Dinner – 1st turn (19:00 – 20:30) is full. Choose another time or another day.';
+    renderPicker({ initial: { date: '2026-11-06', slotId: 11, partySize: '2' } });
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(warning));
+
+    await chooseDate('2026-11-07');
+    expect(screen.queryByText(warning)).not.toBeInTheDocument();
+    await waitFor(() => expect(timeMenu()).toBeEnabled());
   });
 
   it('keeps a prefilled bookable slot selected', async () => {
