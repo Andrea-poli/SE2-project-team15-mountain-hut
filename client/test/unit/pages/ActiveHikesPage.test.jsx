@@ -400,12 +400,13 @@ describe('Active hikes – navbar (N)', () => {
     expect(await within(navbar()).findByRole('link', { name: 'Active hikes' })).toHaveAttribute('href', ADDRESS);
   });
 
+  // Waits for an entry of that role first, so the navbar is past the login check.
   it.each([
-    ['a hiker', hiker],
-    ['a guest', null],
-  ])('has no "Active hikes" for %s', async (_who, user) => {
+    ['a hiker', hiker, 'My bookings'],
+    ['a guest', null, 'Log in'],
+  ])('has no "Active hikes" for %s', async (_who, user, ownEntry) => {
     renderLayout(user);
-    await within(navbar()).findByRole('link', { name: 'Check availability' });
+    await within(navbar()).findByRole('link', { name: ownEntry });
 
     expect(within(navbar()).queryByRole('link', { name: 'Active hikes' })).not.toBeInTheDocument();
   });
