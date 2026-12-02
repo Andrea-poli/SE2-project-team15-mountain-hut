@@ -16,6 +16,12 @@ describe('loadConfig', () => {
     expect(config.fakeNow).toBeNull();
   });
 
+  it('removes all trailing slashes from PUBLIC_URL', () => {
+    expect(loadConfig({ ...base, PUBLIC_URL: 'https://hut.example/' }).publicUrl).toBe('https://hut.example');
+    expect(loadConfig({ ...base, PUBLIC_URL: 'https://hut.example////' }).publicUrl).toBe('https://hut.example');
+    expect(loadConfig({ ...base, PUBLIC_URL: '////' }).publicUrl).toBe('');
+  });
+
   it('reads a relative DATA_DIR from the repository root, not from server/', () => {
     const config = loadConfig({ ...base, DATA_DIR: './server/data' });
     expect(config.dbPath).toBe(path.join(repoRoot, 'server', 'data', 'mountain-hut.db'));

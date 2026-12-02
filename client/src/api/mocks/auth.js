@@ -1,7 +1,7 @@
 // Mock of the auth endpoints (VITE_USE_MOCKS=true): same results and errors as the server,
 // no server needed. Only loaded through a dynamic import in api/auth.js.
 import { isValidPhoneNumber } from 'libphonenumber-js';
-import { MAX_LENGTH, tooLongMessage } from '../../utils/validation.js';
+import { EMAIL_RE, MAX_LENGTH, tooLongMessage } from '../../utils/validation.js';
 import { ApiError } from '../client.js';
 
 const DELAY_MS = 300;
@@ -48,7 +48,6 @@ function saveUser(user) {
 }
 
 const isBlank = (value) => typeof value !== 'string' || value.trim() === '';
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const findByEmail = (email) => users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
 
 // Same check and metadata as utils/phone.js and the server (U5): the number is E.164.

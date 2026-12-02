@@ -36,7 +36,7 @@ export class SqliteSessionStore extends session.Store {
 
   // Session expiry: the cookie's, or one day for cookies without an expiry.
   static #expires(sess) {
-    const expires = sess?.cookie?.expires ? new Date(sess.cookie.expires).getTime() : NaN;
+    const expires = sess?.cookie?.expires ? new Date(sess.cookie.expires).getTime() : Number.NaN;
     return Number.isNaN(expires) ? Date.now() + ONE_DAY_MS : expires;
   }
 

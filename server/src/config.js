@@ -71,9 +71,20 @@ export function loadConfig(env) {
     smtpHost: env.SMTP_HOST || null,
     
     // MH-07: the address of the pages in the password reset email. In development the pages are served by Vite.
-    publicUrl: (env.PUBLIC_URL || (nodeEnv === 'production' ? `http://localhost:${env.PORT || 3001}` :
-      'http://localhost:5173')).replace(/\/+$/, ''),
+    publicUrl: withoutTrailingSlashes(
+      env.PUBLIC_URL || (nodeEnv === 'production' ? `http://localhost:${env.PORT || 3001}` : 'http://localhost:5173'),
+    ),
   };
+}
+
+/**
+ * The address without the slashes at its end ('https://hut.example/' → 'https://hut.example'). A loop and not
+ * the regex /\/+$/, which backtracks on many slashes not at the end (SonarCloud S8786, TD1: docs/TD_strategy.md).
+ */
+function withoutTrailingSlashes(url) {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === '/') end -= 1;
+  return url.slice(0, end);
 }
 
 /** Routes that exist only for automated tests (e.g. reading captured emails, MH-03). */
