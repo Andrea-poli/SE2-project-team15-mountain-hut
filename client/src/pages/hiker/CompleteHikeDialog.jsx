@@ -25,7 +25,7 @@ export default function CompleteHikeDialog({ hike, schedule, onHide, onCompleted
       confirmLabel={planned ? 'Yes, mark as completed' : "Yes, I'm back"}
       sendingLabel="Saving…"
       confirmIcon={CircleCheck}
-      confirmVariant="primary"
+      confirmVariant={planned ? 'danger' : 'primary'}
       onConfirm={() => completeHike(hike.id)}
       onDone={onCompleted}
       onError={stale}
