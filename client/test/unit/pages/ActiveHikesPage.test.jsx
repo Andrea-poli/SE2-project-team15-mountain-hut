@@ -8,7 +8,7 @@
 //      (alert) and no list.
 //  A2  One list item per hike, in the order the server sends (earliest expected return first): the page does not
 //      sort. The line under the heading counts them: "· 3 hikes", "· 1 hike".
-//  A3  Each item: an <h2> with the hiker's name; "Expected return" with day and time ("Mon 2 Nov, 09:00", hut time,
+//  A3  Each item: an <h2> with the hiker's name; "Expected return" with day and time ("Mon 2 Nov 2026, 09:00", hut time,
 //      as sent); "Hike": destination, route, passage points, departure; "Contacts": phone, emergency contact,
 //      email, notes.
 //  A4  A missing (null) value is said in words: "No passage points", "No phone", "No emergency contact",
@@ -248,12 +248,12 @@ describe('Active hikes – the list (A2–A7)', () => {
     renderActive();
     const item = await itemOf('Luca Verdi');
 
-    expect(item).toHaveTextContent(/Expected return\s*Mon 2 Nov, 09:00/);
+    expect(item).toHaveTextContent(/Expected return\s*Mon 2 Nov 2026, 09:00/);
     expect(detailsOf(item)).toEqual({
       Destination: 'Monviso summit',
       Route: 'normal route from Rifugio Quintino Sella',
       'Passage points': 'Rifugio Quintino Sella, Passo delle Sagnette',
-      Departure: 'Mon 2 Nov, 04:00',
+      Departure: 'Mon 2 Nov 2026, 04:00',
       Phone: '+39 333 123 4567',
       'Emergency contact': 'Maria Verdi, +39 333 765 4321',
       Email: 'luca.verdi@example.com',
@@ -263,12 +263,12 @@ describe('Active hikes – the list (A2–A7)', () => {
     expect(within(item).getByRole('region', { name: 'Contacts' })).toHaveTextContent('Maria Verdi');
   });
 
-  it('A3 shows the times as sent (hut time), also on another day: "Tue 3 Nov, 17:00"', async () => {
+  it('A3 shows the times as sent (hut time), also on another day: "Tue 3 Nov 2026, 17:00"', async () => {
     renderActive();
     const item = await itemOf('Anna Bianchi');
 
-    expect(item).toHaveTextContent(/Expected return\s*Tue 3 Nov, 17:00/);
-    expect(detailsOf(item).Departure).toBe('Mon 2 Nov, 07:00');
+    expect(item).toHaveTextContent(/Expected return\s*Tue 3 Nov 2026, 17:00/);
+    expect(detailsOf(item).Departure).toBe('Mon 2 Nov 2026, 07:00');
   });
 
   it('A4 says in words what is missing, never "null"', async () => {
@@ -400,13 +400,14 @@ describe('Active hikes – navbar (N)', () => {
     expect(await within(navbar()).findByRole('link', { name: 'Active hikes' })).toHaveAttribute('href', ADDRESS);
   });
 
-  // Waits for an entry of that role first, so the navbar is past the login check.
+  // Waits for an entry of that role first (a hiker's Bookings dropdown, a guest's Log in), so the navbar is past
+  // the login check.
   it.each([
-    ['a hiker', hiker, 'My bookings'],
-    ['a guest', null, 'Log in'],
-  ])('has no "Active hikes" for %s', async (_who, user, ownEntry) => {
+    ['a hiker', hiker, 'button', 'Bookings'],
+    ['a guest', null, 'link', 'Log in'],
+  ])('has no "Active hikes" for %s', async (_who, user, role, ownEntry) => {
     renderLayout(user);
-    await within(navbar()).findByRole('link', { name: ownEntry });
+    await within(navbar()).findByRole(role, { name: ownEntry });
 
     expect(within(navbar()).queryByRole('link', { name: 'Active hikes' })).not.toBeInTheDocument();
   });

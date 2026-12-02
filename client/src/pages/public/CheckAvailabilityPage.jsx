@@ -1,9 +1,11 @@
-// MH-04 FE1 – Check availability: is there room for a party in one slot? Public page, the same for everyone.
+// MH-04 FE1 – Check availability: is there room for a party in one slot? Public page, for everyone.
 // The SlotPicker (MH-01 FE1) chooses date, time and party size; Check → GET /api/public/slots/:id/availability.
+// The server answers by role (API 0.3.4): staff (employee, warden) can reserve until the slot starts (MH-07), so
+// their SlotPicker has untilStart; hikers and guests up to 2 hours before (MH-01).
 // The result (contract in test/unit/pages/CheckAvailabilityPage.test.jsx, PO issue #12):
 // - available: "Available" and the seat split ("2 + 3 + 1 seats", never table names), then, by role
 //   (team decision, 3 Nov): hiker → "Book this table" (Book page prefilled); guest → "Log in or register
-//   to book" (back to the prefilled Book page after login); staff → nothing (staff do not book online);
+//   to book" (back to the prefilled Book page after login); staff → "New reservation" (MH-07 page prefilled);
 // - not available: "Not available", no link and no alternative slots (PO: the user checks another slot);
 // - any change to the form removes the result, which would no longer match it.
 // The result is a card (✓ green / ✕ grey dashed) with the slot checked; its text is in a role="status" region
@@ -38,13 +40,26 @@ const ID_PREFIX = 'check';
 const FIELD_IDS = slotPickerFieldIds(ID_PREFIX);
 
 /**
- * What comes after "Available", by role: the Book page link, the login link, or nothing for staff.
+ * What comes after "Available", by role: New reservation for staff, the Book page link for a hiker, the login
+ * link for a guest; each opens its page prefilled with the slot checked (same query).
  * Real links styled as buttons (react-bootstrap's Button as={Link} would give them role="button").
  */
 function NextStep({ checked }) {
   const { user, loading } = useAuth();
-  if (loading || hasRole(user, ['employee'])) return null;
-  const bookUrl = `${routes.book}?${slotPickerValueToParams(checked)}`;
+  if (loading) return null;
+  const query = slotPickerValueToParams(checked);
+  if (hasRole(user, ['employee'])) {
+    return (
+      <Link
+        to={`${routes.staffNewBooking}?${query}`}
+        className="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2"
+      >
+        <CalendarPlus aria-hidden="true" size={18} />
+        New reservation
+      </Link>
+    );
+  }
+  const bookUrl = `${routes.book}?${query}`;
   if (user?.role === 'hiker') {
     return (
       <Link to={bookUrl} className="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2">
@@ -66,6 +81,7 @@ function NextStep({ checked }) {
 
 export default function CheckAvailabilityPage() {
   const [params, setParams] = useSearchParams();
+  const { user } = useAuth();
   const [value, setValue] = useState(() => slotPickerValueFromParams(params));
   // { checked: the form value it answers, slot: the slot checked (or null), available, split } or null.
   const [result, setResult] = useState(null);
@@ -126,6 +142,7 @@ export default function CheckAvailabilityPage() {
                 onChange={change}
                 errors={errors}
                 onBlurField={(name) => recheck(name, value)}
+                untilStart={hasRole(user, ['employee'])}
               />
               <Button
                 type="submit"

@@ -1,14 +1,16 @@
 // /api/public/slots/:id/availability – is there room for a party in one slot, and how would they sit
-// (MH-04 BE1, openapi.yaml checkAvailability). Public: no login. Same rules as the booking (allocate,
-// bookingClosed), so the check and the booking always agree. A closed slot, or one that started or starts
-// within 2 h, answers 200 { available: false }, never an error: the client shows it in place of the result.
+// (MH-04 BE1, openapi.yaml checkAvailability). Public: no login. Same rules as the booking (allocate, closedFor),
+// so the check and the booking always agree: staff (employee, warden) until the slot starts (MH-07), hikers and
+// guests up to 2 h before (MH-01). A closed slot, or one closed for the role, answers 200 { available: false },
+// never an error: the client shows it in place of the result.
 import { Router } from 'express';
 import { now } from '../clock.js';
 import * as bookingDao from '../dao/bookingDao.js';
 import { getDb } from '../dao/db.js';
 import * as slotDao from '../dao/slotDao.js';
 import { BadRequest, NotFound } from '../errors.js';
-import { allocate, bookingClosed } from '../services/availability.js';
+import { hasRole } from '../middleware/auth.js';
+import { allocate, closedFor } from '../services/availability.js';
 
 const router = Router({ mergeParams: true });
 
@@ -31,7 +33,8 @@ router.get('/', async (req, res) => {
   const db = await getDb();
   const slot = await slotDao.findById(db, Number(req.params.id));
   if (!slot) throw new NotFound('Slot not found');
-  if (slot.status !== 'open' || bookingClosed(slot, now())) return res.json(NOT_AVAILABLE);
+  const role = { staff: hasRole(req.user, ['employee']) };
+  if (slot.status !== 'open' || closedFor(slot, now(), role)) return res.json(NOT_AVAILABLE);
 
   const split = allocate(slot.tables, await bookingDao.allocationsForSlot(db, slot.id), Number(req.query.partySize));
   res.json(split ? { available: true, split: withTableNames(split, slot.tables) } : NOT_AVAILABLE);

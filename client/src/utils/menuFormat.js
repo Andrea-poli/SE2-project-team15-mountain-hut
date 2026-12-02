@@ -96,7 +96,12 @@ function holdsMark(run, size) {
 }
 
 const leadingStars = (text) => text.length - text.replace(/^\*+/, '').length;
-const trailingStars = (text) => text.length - text.replace(/\*+$/, '').length;
+/** How many '*' end `text` (counted with a loop: a regex anchored at the end is slow on long runs, Sonar S8786). */
+function trailingStars(text) {
+  let count = 0;
+  while (count < text.length && text[text.length - 1 - count] === '*') count += 1;
+  return count;
+}
 
 /** True when `text` is wrapped in this mark (e.g. "**a**" or "***a***" for bold, not "**a**" for italic). */
 function isWrapped(text, size) {

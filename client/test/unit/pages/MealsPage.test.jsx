@@ -6,6 +6,7 @@ import * as authApi from '../../../src/api/auth.js';
 import * as mealsApi from '../../../src/api/meals.js';
 import MealsPage from '../../../src/pages/public/MealsPage.jsx';
 import { renderPage } from '../../helpers/renderPage.jsx';
+import { employee } from '../../helpers/users.js';
 
 vi.mock('../../../src/api/auth.js', () => ({ me: vi.fn() }));
 vi.mock('../../../src/api/meals.js', () => ({ listMeals: vi.fn() }));
@@ -109,6 +110,24 @@ describe('MealsPage', () => {
     const bookLink = screen.getByRole('link', { name: 'Check availability: Lunch, Tue 3 Nov' });
     expect(bookLink).toHaveAttribute('href', '/availability?date=2026-11-03&slotId=1');
     expect(screen.getAllByRole('link', { name: /Check availability:/ })).toHaveLength(1);
+  });
+
+  it('staff (API 0.3.4): a meal within 2 hours comes as bookable, with the usual link and no lock line', async () => {
+    // now = Tue 3 Nov, 10:00. The server answers staff with their rule: tooLate only once the meal has started.
+    vi.mocked(authApi.me).mockResolvedValue(employee);
+    vi.mocked(mealsApi.listMeals).mockResolvedValue([
+      { id: 1, date: '2026-11-03', label: 'Breakfast', startTime: '08:00', endTime: '09:00', past: true,
+        bookingState: 'tooLate', menu: null },
+      { id: 2, date: '2026-11-03', label: 'Lunch', startTime: '11:30', endTime: '13:00', past: false,
+        bookingState: 'bookable', menu: null },
+    ]);
+
+    renderMeals('/meals?week=2026-11-02');
+
+    const link = await screen.findByRole('link', { name: 'Check availability: Lunch, Tue 3 Nov' });
+    expect(link).toHaveAttribute('href', '/availability?date=2026-11-03&slotId=2');
+    expect(screen.getAllByRole('link', { name: /Check availability:/ })).toHaveLength(1);
+    expect(screen.queryByText('Bookings close 2 hours before the meal')).not.toBeInTheDocument();
   });
 
   it('normalizes a non-Monday week and navigates to previous, next and current weeks', async () => {

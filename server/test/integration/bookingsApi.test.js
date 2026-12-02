@@ -151,6 +151,54 @@ describe('GET /api/public/slots', () => {
     expect(res.body).toEqual([expect.objectContaining({ id: slot.id, bookingState: 'tooLate' })]);
   });
 
+  // Staff reserve until the slot starts (MH-07, PO #35), hikers and guests up to 2 h before (MH-01). now = 10:00.
+  it.each(['employee', 'warden'])('gives an %s bookable for a slot starting within 2 hours', async (role) => {
+    const soon = await createSlot({ date: TODAY, startTime: '11:30', endTime: '12:30', label: 'Soon' });
+    const { agent } = await loggedIn(role);
+
+    const res = await agent.get(`/api/public/slots?date=${TODAY}`);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([expect.objectContaining({ id: soon.id, bookingState: 'bookable' })]);
+  });
+
+  it('gives staff full, not bookable, for a full slot starting within 2 hours', async () => {
+    const slot = await createSlot({ date: TODAY, startTime: '11:30', endTime: '12:30', seats: [4] });
+    const { user } = await loggedIn();
+    await bookingDao.create(await getDb(), {
+      slotId: slot.id,
+      hikerId: user.id,
+      partySize: 4,
+      createdAt: '2026-11-01T09:00:00.000Z',
+      tables: [{ slotTableId: slot.tables[0].id, seats: 4 }],
+    });
+    const { agent } = await loggedIn('employee');
+
+    const res = await agent.get(`/api/public/slots?date=${TODAY}`);
+    expect(res.body).toEqual([expect.objectContaining({ id: slot.id, bookingState: 'full' })]);
+  });
+
+  it('gives staff tooLate for a slot that has started (also at its start time)', async () => {
+    await createSlot({ date: TODAY, startTime: '09:00', endTime: '09:45', label: 'Started' });
+    await createSlot({ date: TODAY, startTime: '10:00', endTime: '11:00', label: 'Starting now' });
+    const { agent } = await loggedIn('warden');
+
+    const res = await agent.get(`/api/public/slots?date=${TODAY}`);
+    expect(res.body.map((s) => [s.label, s.bookingState])).toEqual([
+      ['Started', 'tooLate'],
+      ['Starting now', 'tooLate'],
+    ]);
+  });
+
+  it('keeps the 2-hour rule for a hiker and a guest', async () => {
+    const soon = await createSlot({ date: TODAY, startTime: '11:30', endTime: '12:30', label: 'Soon' });
+    const { agent } = await loggedIn('hiker');
+
+    for (const client of [agent, request(app)]) {
+      const res = await client.get(`/api/public/slots?date=${TODAY}`);
+      expect(res.body).toEqual([expect.objectContaining({ id: soon.id, bookingState: 'tooLate' })]);
+    }
+  });
+
   it('answers an empty list for a day without slots', async () => {
     const res = await request(app).get('/api/public/slots?date=2026-11-09');
     expect(res.status).toBe(200);

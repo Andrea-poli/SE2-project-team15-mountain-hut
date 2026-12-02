@@ -5,6 +5,8 @@
 // Server refusals where they belong: "Email already in use" on Email, "Hiker not found" on Search, seats,
 // already booked and started on Time; anything else above the form.
 // Party requirements (MH-05): the same editor and checks as the Book page.
+// Date, time and party size can come from the URL (?date=&slotId=&partySize=, as on the Book page): the "New
+// reservation" link of Check availability opens the page prefilled. The hiker part always starts empty.
 import { useRef, useState } from 'react';
 import Button from 'react-bootstrap/Button';
 import Card from 'react-bootstrap/Card';
@@ -12,7 +14,7 @@ import Col from 'react-bootstrap/Col';
 import Form from 'react-bootstrap/Form';
 import Row from 'react-bootstrap/Row';
 import { CalendarCheck, Clock, KeyRound } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { createStaffBooking } from '../../api/staff.js';
 import BookingDetails from '../../components/BookingDetails.jsx';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
@@ -23,7 +25,7 @@ import { useFormErrors } from '../../hooks/useFormErrors.js';
 import { routes } from '../../routes.js';
 import { EMPTY_HIKER, hikerPanelFieldIds, hikerSummaryText, staffBookingHiker, validateHiker } from
   '../../utils/hikerPanel.js';
-import { slotPickerFieldIds, validateSlotPicker } from '../../utils/slotPicker.js';
+import { slotPickerFieldIds, slotPickerValueFromParams, validateSlotPicker } from '../../utils/slotPicker.js';
 import { areRequirementsValid } from '../../utils/validation.js';
 
 const ID_PREFIX = 'staff-book';
@@ -41,8 +43,9 @@ function errorField(err, mode) {
 }
 
 export default function StaffReservationPage() {
+  const [params, setParams] = useSearchParams();
   const [hiker, setHiker] = useState(EMPTY_HIKER);
-  const [slot, setSlot] = useState(EMPTY_SLOT);
+  const [slot, setSlot] = useState(() => slotPickerValueFromParams(params));
   const [requirements, setRequirements] = useState([]);
   const [requirementSubmitAttempt, setRequirementSubmitAttempt] = useState(0);
   const requirementsRef = useRef(null);
@@ -99,6 +102,7 @@ export default function StaffReservationPage() {
     setBooking(null);
     setHiker(EMPTY_HIKER);
     setSlot(EMPTY_SLOT);
+    setParams({}, { replace: true }); // a reload must not prefill the previous slot again
     setRequirements([]);
     setErrors({});
   }

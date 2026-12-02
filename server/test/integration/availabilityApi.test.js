@@ -15,6 +15,7 @@ import { getDb } from '../../src/dao/db.js';
 import * as slotDao from '../../src/dao/slotDao.js';
 import * as userDao from '../../src/dao/userDao.js';
 import { hashPassword } from '../../src/services/authService.js';
+import { loggedIn } from '../helpers/bookingApi.js';
 import { useFixedClock } from '../helpers/fixedClock.js';
 
 // "Now" for every test: Monday 2 Nov 2026, 10:00 in the hut (same day as the E2E tests).
@@ -228,6 +229,45 @@ describe('GET /api/public/slots/:id/availability – not available', () => {
     ['on a past day', { date: YESTERDAY, startTime: '19:00', endTime: '20:30' }],
   ])('answers not available for a slot %s', async (_case, times) => {
     const slot = await createSlot(times);
+    expectNotAvailable(await check(slot.id, 2));
+  });
+});
+
+// ---------- staff: until the slot starts (MH-07), not 2 hours before ----------
+
+describe('GET /api/public/slots/:id/availability – employee and warden', () => {
+  // now = 2 Nov, 10:00. Staff reserve until the start (PO #35); hikers and guests keep the 2-hour rule.
+  it.each(['employee', 'warden'])('answers an %s available, with the split, for a slot within 2 hours', async (role) => {
+    const slot = await createSlot({ date: TODAY, startTime: '11:30', endTime: '13:00', seats: [4, 6] });
+    const { agent } = await loggedIn(app, role);
+
+    const res = await check(slot.id, 5, agent);
+
+    expect(res.status).toBe(200);
+    expect(res.body.available).toBe(true);
+    expect(seating(res)).toEqual([['T2', 5]]);
+  });
+
+  it('answers staff not available for a full slot starting within 2 hours', async () => {
+    const slot = await createSlot({ date: TODAY, startTime: '11:30', endTime: '13:00', seats: [4] });
+    await createBooking(slot, { T1: 4 });
+    const { agent } = await loggedIn(app, 'employee');
+    expectNotAvailable(await check(slot.id, 1, agent));
+  });
+
+  it.each([
+    ['starting now', '10:00'],
+    ['already started', '09:00'],
+  ])('answers staff not available for a slot %s', async (_case, startTime) => {
+    const slot = await createSlot({ date: TODAY, startTime, endTime: '11:00' });
+    const { agent } = await loggedIn(app, 'warden');
+    expectNotAvailable(await check(slot.id, 2, agent));
+  });
+
+  it('keeps the 2-hour rule for a hiker and a guest', async () => {
+    const slot = await createSlot({ date: TODAY, startTime: '11:30', endTime: '13:00' });
+    const { agent } = await loggedIn(app, 'hiker');
+    expectNotAvailable(await check(slot.id, 2, agent));
     expectNotAvailable(await check(slot.id, 2));
   });
 });

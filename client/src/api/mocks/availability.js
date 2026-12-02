@@ -58,7 +58,7 @@ export async function checkAvailability(slotId, partySize, { ignoreBookingId } =
   }
   const slot = slots.find((s) => s.id === slotId);
   if (!slot) throw new ApiError(404, 'Slot not found');
-  if (slot.bookingState !== 'bookable') return NOT_AVAILABLE; // full, or less than 2 h before the start
+  if (slot.bookingState !== 'bookable') return NOT_AVAILABLE; // full, or closed for the user (2 h, staff: started)
 
   const free = TABLES.map((t) => ({ ...t, free: t.seats - taken(slotId, t.id, ignoreBookingId) }));
   const split = allocate(free, partySize);

@@ -17,6 +17,23 @@ const DAY_SLOTS = [
 const MONDAY = 1;
 const BOOKING_DEADLINE_MS = 2 * 60 * 60 * 1000; // closed less than 2 h before the start (PO, MH-01)
 
+/** True for a logged-in employee or warden (api/mocks/auth.js keeps the mock user in sessionStorage). */
+function isStaff() {
+  try {
+    return ['employee', 'warden'].includes(JSON.parse(sessionStorage.getItem('mh-mock-user'))?.role);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Booking closed for the user asking, as on the server (API 0.3.4): staff until the slot starts (MH-07),
+ * hikers and guests up to 2 h before (MH-01). `start` and `now` in ms.
+ */
+export function closedForUser(start, now) {
+  return isStaff() ? start <= now : start - now < BOOKING_DEADLINE_MS;
+}
+
 function parseDate(value) {
   const match = DATE_RE.exec(value ?? '');
   if (!match) return null;
@@ -39,7 +56,7 @@ export async function listPublicSlots(date) {
     const [hours, minutes] = slot.startTime.split(':').map(Number);
     const start = new Date(parsed.year, parsed.month - 1, parsed.day, hours, minutes).getTime();
     let bookingState = 'bookable';
-    if (start - now < BOOKING_DEADLINE_MS) bookingState = 'tooLate';
+    if (closedForUser(start, now)) bookingState = 'tooLate';
     // The 1st dinner turn is full on even days, so the "full" case can be tried.
     else if (index === 1 && parsed.day % 2 === 0) bookingState = 'full';
     return { id: base + index + 1, ...slot, bookingState };

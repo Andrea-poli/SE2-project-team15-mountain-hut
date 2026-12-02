@@ -6,6 +6,7 @@
 // Day: Fri 13 Nov, no seed booking (lunch: 26 seats; dinner: 24 seats). Its lunch is used by no other spec; the
 // dinner only for parties of 2 (booking.spec.js). "Keep it" uses the dinner and leaves its party of 2 there; the
 // cancel books 20 of the lunch seats and frees them again, so the desktop and phone runs never meet.
+import { animationsDone } from './helpers/animations.js';
 import { expectAccessible } from './helpers/axe.js';
 import { bookByApi, registerHiker } from './helpers/booking.js';
 import { expect, test } from './helpers/clock.js';
@@ -17,14 +18,6 @@ const LUNCH = /^Lunch, 12:00 – 14:00/;
 
 const cancelButton = (item) => item.getByRole('button', { name: 'Cancel booking' });
 const dialogOf = (page) => page.getByRole('dialog', { name: 'Cancel this booking?' });
-
-/**
- * Waits for the page's CSS transitions to end. The dialog and its backdrop fade and slide in (Bootstrap, 0.3 s):
- * axe must check the page once it stands still, or on a fast computer it measures half-transparent colours and
- * reports color-contrast.
- */
-const animationsDone = (page) =>
-  page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
 
 /** The bookings the server holds for the hiker logged in on `request` (GET /api/bookings). */
 async function myBookings(request) {

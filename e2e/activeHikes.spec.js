@@ -4,27 +4,13 @@
 // Hannah Hiker (back at 14:00), Anna Bianchi (back Tue 3 Nov, 17:00), and Giulia Neri and Paolo Russo, whose safe
 // arrival e2e/completeHike.spec.js confirms during the run: so the list on screen is compared with the API's in the
 // same moment, and only Luca, Hannah and Anna are checked by name. Nothing here changes the data.
+import { animationsDone } from './helpers/animations.js';
 import { expectAccessible } from './helpers/axe.js';
 import { expect, test } from './helpers/clock.js';
 import { expectNoHorizontalScroll } from './helpers/layout.js';
+import { clickNavLink, navLink } from './helpers/navbar.js';
 
 const ADDRESS = '/staff/hikes';
-
-/** Waits for the CSS transitions to end (e.g. the colours of a button), as in menus.spec.js. */
-const animationsDone = (page) =>
-  page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
-
-/** Opens the navbar menu when it is collapsed (phone): its links are on the page only then. */
-async function openMenu(page) {
-  const toggle = page.getByRole('button', { name: 'Open menu' });
-  if (await toggle.isVisible()) await toggle.click();
-}
-
-/** Follows the navbar link `name`, opening the menu first on a phone. */
-async function clickNavLink(page, name) {
-  await openMenu(page);
-  await page.getByRole('navigation').getByRole('link', { name }).click();
-}
 
 async function logIn(page, email, password) {
   const res = await page.request.post('/api/auth/login', { data: { email, password } });
@@ -74,12 +60,12 @@ test.describe('Active hikes (staff)', () => {
 
     // A3–A5: Luca is back late (09:00) and is shown like the others; what he did not give is said in words.
     const luca = cardOf(page, 'Luca Verdi');
-    await expect(luca).toContainText(/Expected return\s*Mon 2 Nov, 09:00/);
+    await expect(luca).toContainText(/Expected return\s*Mon 2 Nov 2026, 09:00/);
     expect(await detailsOf(luca)).toMatchObject({
       Destination: 'Monviso summit',
       Route: 'normal route from Rifugio Quintino Sella',
       'Passage points': 'Rifugio Quintino Sella, Passo delle Sagnette',
-      Departure: 'Mon 2 Nov, 04:00',
+      Departure: 'Mon 2 Nov 2026, 04:00',
       'Emergency contact': 'No emergency contact',
       Email: 'luca.verdi@example.com',
       Notes: 'No notes',
@@ -88,7 +74,7 @@ test.describe('Active hikes (staff)', () => {
     const hannah = await detailsOf(cardOf(page, 'Hannah Hiker'));
     expect(hannah).toMatchObject({ Destination: 'Rifugio Quintino Sella', Notes: 'Registered mountain guide' });
     expect(hannah['Emergency contact']).toMatch(/^Paul Hiker/);
-    await expect(cardOf(page, 'Anna Bianchi')).toContainText(/Expected return\s*Tue 3 Nov, 17:00/);
+    await expect(cardOf(page, 'Anna Bianchi')).toContainText(/Expected return\s*Tue 3 Nov 2026, 17:00/);
     // Planned, cancelled and completed hikes are not listed: Hannah has one card, Marco none.
     await expect(cardOf(page, 'Hannah Hiker')).toHaveCount(1);
     await expect(cardOf(page, 'Marco Rossi')).toHaveCount(0);
@@ -117,8 +103,7 @@ test.describe('Active hikes (staff)', () => {
 
     await logIn(page, 'hiker@example.com', 'hikerpass');
     await page.goto('/');
-    await openMenu(page);
-    await expect(page.getByRole('navigation').getByRole('link', { name: 'My hikes' })).toBeVisible();
+    await expect(await navLink(page, 'My hikes')).toBeVisible(); // opens the menu (phone) and the Hikes dropdown
     await expect(page.getByRole('navigation').getByRole('link', { name: 'Active hikes' })).toHaveCount(0);
     await page.goto(ADDRESS);
     await expect(page.getByRole('heading', { level: 1, name: 'Page not available' })).toBeVisible();

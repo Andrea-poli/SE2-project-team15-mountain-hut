@@ -1,6 +1,6 @@
 import process from 'node:process';
 import { describe, expect, it, vi } from 'vitest';
-import { formatDate, formatDateTime, formatTimeRange, formatWeekRange } from '../../../src/utils/format.js';
+import { formatDate, formatDateTime, formatDateWithYear, formatTimeRange, formatWeekRange } from '../../../src/utils/format.js';
 
 describe('formatDate', () => {
   it('writes a date as "Mon 2 Nov"', () => {
@@ -44,15 +44,26 @@ describe('formatTimeRange', () => {
 });
 
 // MH-21 FT1: hike times, hut-local 'YYYY-MM-DDTHH:MM' as the API sends them (Active hikes).
+describe('formatDateWithYear', () => {
+  it('writes a date with its year as "Fri 8 Jan 2027" (no comma after the day)', () => {
+    expect(formatDateWithYear('2027-01-08')).toBe('Fri 8 Jan 2027');
+  });
+
+  it('keeps the right day and year at the year change', () => {
+    expect(formatDateWithYear('2026-12-31')).toBe('Thu 31 Dec 2026');
+    expect(formatDateWithYear('2027-01-01')).toBe('Fri 1 Jan 2027');
+  });
+});
+
 describe('formatDateTime', () => {
-  it('writes a hike time as "Thu 3 Dec, 08:30"', () => {
-    expect(formatDateTime('2026-12-03T08:30')).toBe('Thu 3 Dec, 08:30');
+  it('writes a hike time with its year as "Thu 3 Dec 2026, 08:30"', () => {
+    expect(formatDateTime('2026-12-03T08:30')).toBe('Thu 3 Dec 2026, 08:30');
   });
 
   it('keeps the time as sent, midnight included, and the day at month and year changes', () => {
-    expect(formatDateTime('2026-11-02T00:05')).toBe('Mon 2 Nov, 00:05');
-    expect(formatDateTime('2026-12-31T23:59')).toBe('Thu 31 Dec, 23:59');
-    expect(formatDateTime('2027-01-01T07:00')).toBe('Fri 1 Jan, 07:00');
+    expect(formatDateTime('2026-11-02T00:05')).toBe('Mon 2 Nov 2026, 00:05');
+    expect(formatDateTime('2026-12-31T23:59')).toBe('Thu 31 Dec 2026, 23:59');
+    expect(formatDateTime('2027-01-01T07:00')).toBe('Fri 1 Jan 2027, 07:00');
   });
 
   it('never moves the time with the time zone of the browser (the value is already hut time)', async () => {
@@ -62,7 +73,7 @@ describe('formatDateTime', () => {
         process.env.TZ = zone;
         vi.resetModules();
         const { formatDateTime: format } = await import('../../../src/utils/format.js');
-        expect(format('2026-11-02T23:30'), zone).toBe('Mon 2 Nov, 23:30');
+        expect(format('2026-11-02T23:30'), zone).toBe('Mon 2 Nov 2026, 23:30');
       }
     } finally {
       process.env.TZ = previous;

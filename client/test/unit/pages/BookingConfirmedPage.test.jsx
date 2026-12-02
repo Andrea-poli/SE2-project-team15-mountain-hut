@@ -52,7 +52,7 @@ describe('BookingConfirmedPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Booking confirmed' })).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe('Booking confirmed – Mountain Hut'));
     expect(screen.getByRole('status')).toHaveTextContent('Your table is booked. See you at the hut!');
-    expect(detail('Date')).toHaveTextContent(/^Tue 3 Nov$/);
+    expect(detail('Date')).toHaveTextContent(/^Tue 3 Nov 2026$/);
     expect(detail('Time')).toHaveTextContent(/^Dinner – 1st turn, 19:00 – 20:30$/);
     expect(detail('Party')).toHaveTextContent(/^3 people$/);
     expect(detail('Seating')).toHaveTextContent(/^3 seats at one table$/);
@@ -84,7 +84,7 @@ describe('BookingConfirmedPage', () => {
     });
     renderConfirmed();
     await screen.findByRole('heading', { level: 1, name: 'Booking confirmed' });
-    expect(detail('Date')).toHaveTextContent(/^Fri 6 Nov$/);
+    expect(detail('Date')).toHaveTextContent(/^Fri 6 Nov 2026$/);
     expect(detail('Time')).toHaveTextContent(/^12:00 – 14:00$/);
     expect(detail('Party')).toHaveTextContent(/^1 person$/);
     expect(detail('Seating')).toHaveTextContent(/^1 seat at one table$/);

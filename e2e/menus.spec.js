@@ -19,6 +19,7 @@
 // 9 Nov (no bookings): desktop Mon 9 – Wed 11, phone Thu 12 – Sat 14. E2 and E4 first write the menu they need
 // with PUT /api/slots/{id}/menu on a future slot. E5 uses Sun 1 Nov (a past day, read only): no seeded slot of
 // today has started at 10:00.
+import { animationsDone } from './helpers/animations.js';
 import { expectAccessible } from './helpers/axe.js';
 import { expect, test } from './helpers/clock.js';
 import { expectNoHorizontalScroll } from './helpers/layout.js';
@@ -53,9 +54,6 @@ const PAST_WEEK = '2026-10-26';
 const STARTED = slotOn('2026-11-01', 'Sun 1 Nov', LUNCH);
 
 const data = () => DATA_BY_PROJECT[test.info().project.name];
-/** Waits for the CSS transitions (e.g. the fade of a dialog) to end, as in cancelBooking.spec.js. */
-const animationsDone = (page) =>
-  page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
 const slotName = (slot) => `${slot.label}, ${slot.day}, ${slot.time}`;
 
 async function logIn(page) {
