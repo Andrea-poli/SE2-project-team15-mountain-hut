@@ -220,6 +220,16 @@ describe('CheckAvailabilityPage', () => {
     noLink('New reservation');
   });
 
+  it('C6: while it is not known yet who is looking, "Available" comes with no link at all', async () => {
+    vi.mocked(authApi.me).mockReturnValue(new Promise(() => {})); // the login check never answers
+    const region = await checkWith({ available: true, split: split(6) });
+
+    expect(region).toHaveTextContent(/Available/);
+    noLink(BOOK_LINK);
+    noLink(LOGIN_LINK);
+    noLink('New reservation');
+  });
+
   it('C7: not available → says so, with no booking or login link and no alternative slots', async () => {
     as(hiker);
     await checkWith({ available: false, split: [] }, /Not available/);
