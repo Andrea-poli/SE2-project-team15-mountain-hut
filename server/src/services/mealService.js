@@ -10,11 +10,13 @@ import { hasStarted } from './slotService.js';
 /**
  * @param {string} from first date, 'YYYY-MM-DD' (already validated by the route)
  * @param {string} to last date, 'YYYY-MM-DD' (inclusive)
+ * @param {{ staff?: boolean }} [role] staff (employee, warden): bookingState allows booking until the slot starts
+ *   (MH-07); otherwise up to 2 h before (MH-01). `past` is the same for everyone.
  * @returns {Promise<{ id: number, date: string, startTime: string, endTime: string, label: string,
  *   past: boolean, bookingState: 'bookable' | 'full' | 'tooLate', menu: string | null }[]>}
  *   ordered by date, then start time (slotDao order)
  */
-export async function listMeals(from, to) {
+export async function listMeals(from, to, role = {}) {
   const db = await getDb();
   const at = now(); // one "now" for the whole answer: past and bookingState agree
   // findInRange gives each slot its tables, which bookingState needs for the free seats.
@@ -29,7 +31,7 @@ export async function listMeals(from, to) {
       endTime,
       label,
       past: hasStarted(slot, at),
-      bookingState: await bookingState(db, slot, at),
+      bookingState: await bookingState(db, slot, at, role),
       menu: menu ?? null,
     });
   }

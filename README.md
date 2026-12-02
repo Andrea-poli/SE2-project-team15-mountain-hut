@@ -46,7 +46,7 @@ Demo cases, ready to show:
 | Almost full (1 seat left) | tomorrow's lunch |
 | Full (listed, cannot be chosen) | the dinner in 3 days |
 | Past days, greyed out with "Past" (their bookings are only in the data: no page lists bookings yet) | 3, 2 and 1 days ago in the staff week view |
-| Booking closing within 2 hours | today's lunch: set `FAKE_NOW=<today>T10:30` in `.env` and restart, it shows "booking closed" |
+| Booking closing within 2 hours | today's lunch: set `FAKE_NOW=<today>T10:30` in `.env` and restart; guests and hikers see "booking closed", staff can still reserve it until it starts |
 | Party requirements with allergies, without allergies | the lunch in 3 days: Luca Verdi (the PO example), Anna Bianchi (1 vegetarian) |
 | A temporary hiker booked by staff (no email, cannot log in) | the lunch in 3 days: Giorgio Montano |
 | A cancelled booking, then booked again | the lunch in 3 days: Anna Bianchi |

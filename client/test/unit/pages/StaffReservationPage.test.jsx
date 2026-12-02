@@ -24,6 +24,9 @@
 //      partySize as numbers, and `requirements` only when there are some.
 //  R7  Slots for staff (PO #35): no 2-hour rule, a slot can be chosen until it starts; a started slot is shown
 //      disabled with "– started"; full slots stay disabled. The Book page (hiker) keeps the 2-hour rule.
+//      API 0.3.4: the server answers staff with their rule, so a full slot within 2 hours comes as 'full'.
+//  R7b Prefilled from the URL (?date=&slotId=&partySize=, as the Book page): the "New reservation" link of Check
+//      availability. The hiker part stays empty; without params the form starts empty.
 //  R8  Empty submit: an error on every wrong field, focus on the first one, nothing sent. As in every form, a
 //      field that shows an error is checked again when left.
 //  R9  Server refusals on their field: "Email already in use" (409) → Email; "Hiker not found" (404) → Search;
@@ -98,10 +101,11 @@ const staffBooking = (over) => ({
 
 // --- page helpers ---------------------------------------------------------------------------------------
 
-function renderStaff(user = employee) {
+function renderStaff(user = employee, url = routes.staffNewBooking) {
   vi.mocked(authApi.me).mockResolvedValue(user);
   renderPage(<StaffReservationPage />, {
     path: routes.staffNewBooking,
+    url,
     guard: <RequireRole roles={pageRoles[routes.staffNewBooking]} />,
   });
 }
@@ -611,6 +615,66 @@ describe('R7 slots for staff', () => {
     expect(within(timeMenu()).getByRole('option', { name: `${LUNCH} – booking closed` })).toBeDisabled();
     expect(timeMenu()).toHaveAccessibleDescription(/2 hours/);
     expect(bookingsApi.createBooking).not.toHaveBeenCalled();
+  });
+});
+
+describe('R7 slots for staff, as the server sends them since API 0.3.4', () => {
+  it('shows a full slot starting within 2 hours as full: it cannot be chosen', async () => {
+    vi.mocked(publicSlotsApi.listPublicSlots).mockResolvedValue(
+      SLOTS.map((s) => (s.id === 21 ? { ...s, bookingState: 'full' } : s)),
+    );
+    renderStaff();
+    await heading();
+    await user.type(screen.getByLabelText('Date'), TODAY);
+    await waitFor(() => expect(timeMenu()).toBeEnabled());
+    expect(within(timeMenu()).getByRole('option', { name: `${LUNCH} – full` })).toBeDisabled();
+    expect(within(timeMenu()).queryByRole('option', { name: LUNCH })).not.toBeInTheDocument();
+  });
+});
+
+// --- R7b ------------------------------------------------------------------------------------------------
+
+describe('R7b prefilled from the URL', () => {
+  it('opens with the date, time and party size of the link, the hiker part empty, and books them', async () => {
+    renderStaff(employee, `${routes.staffNewBooking}?date=${TODAY}&slotId=21&partySize=4`);
+    await heading();
+    expect(screen.getByLabelText('Date')).toHaveValue(TODAY);
+    await waitFor(() => expect(timeMenu()).toHaveDisplayValue(LUNCH));
+    expect(screen.getByLabelText('Number of people')).toHaveValue(4);
+    // The hiker part as usual: the default mode, nothing searched or chosen.
+    expect(modeRadio('Existing hiker')).toBeChecked();
+    expect(searchBox()).toHaveValue('');
+    expect(screen.queryByText(/Booking for/)).not.toBeInTheDocument();
+
+    await chooseExisting(MARCO);
+    await user.click(confirmButton());
+    await screen.findByRole('heading', { level: 1, name: 'Reservation confirmed' });
+    expect(sentBody()).toMatchObject({ hikerId: MARCO.id, slotId: 21, partySize: 4 });
+  });
+
+  it('starting a new reservation also removes the query from the URL: a reload does not prefill it again', async () => {
+    vi.mocked(authApi.me).mockResolvedValue(employee);
+    renderApp(`${routes.staffNewBooking}?date=${TODAY}&slotId=21&partySize=4`);
+    await heading();
+    await waitFor(() => expect(timeMenu()).toHaveDisplayValue(LUNCH));
+    await chooseExisting(MARCO);
+    await user.click(confirmButton());
+    await screen.findByRole('heading', { level: 1, name: 'Reservation confirmed' });
+
+    await user.click(screen.getByRole('button', { name: 'New reservation' }));
+    await heading();
+    expect(window.location.pathname).toBe(routes.staffNewBooking);
+    expect(window.location.search).toBe('');
+    expect(screen.getByLabelText('Date')).toHaveValue('');
+  });
+
+  it('without params starts empty, as before', async () => {
+    renderStaff();
+    await heading();
+    expect(screen.getByLabelText('Date')).toHaveValue('');
+    expect(timeMenu()).toBeDisabled();
+    expect(screen.getByLabelText('Number of people')).toHaveValue(null);
+    expect(publicSlotsApi.listPublicSlots).not.toHaveBeenCalled();
   });
 });
 

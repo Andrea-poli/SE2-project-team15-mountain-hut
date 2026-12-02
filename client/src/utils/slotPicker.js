@@ -39,9 +39,10 @@ export function isSelectableState(state) {
 
 /**
  * The state of a slot in the picker. For hikers it is the server's bookingState. With untilStart (staff: no
- * 2-hour rule, PO #35) a slot closed only by the 2-hour rule can be chosen until it starts, then it is
- * 'started'. Such a slot is tooLate for the server even when it is full (openapi PublicSlot): staff then get
- * "Not enough seats" when confirming.
+ * 2-hour rule, PO #35) a tooLate slot is 'started' from its start time on (option " – started"), otherwise
+ * 'bookable'. Since API 0.3.4 the server already answers staff with their rule (tooLate only once started, a full
+ * slot within 2 hours is 'full'): a tooLate slot has started, and 'bookable' here only covers a client clock behind
+ * the server's (the server then refuses with "This slot has already started").
  */
 export function pickerSlotState(slot, date, { untilStart = false, now = new Date() } = {}) {
   if (!untilStart || slot.bookingState !== 'tooLate') return slot.bookingState;

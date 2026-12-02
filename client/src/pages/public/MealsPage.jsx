@@ -3,7 +3,10 @@
 // have meals, each meal with its times and menu (MenuText, MH-10). A meal not started yet links to
 // "Check availability" with its date and slot chosen; past meals stay visible, muted, without a link.
 // API 0.3.3: the link is only on meals that can still be booked (bookingState 'bookable'); in its place a full meal
-// or one closing within 2 hours says why, as My bookings does (same for every role).
+// or one closing within 2 hours says why, as My bookings does. API 0.3.4: bookingState depends on the role through
+// the server: staff (employee, warden) can reserve until the meal starts (MH-07), so a meal within 2 hours is
+// 'bookable' for them (the usual link); their 'tooLate' means the meal has started, which is also `past` (same
+// "now" on the server), so the "Bookings close 2 hours before the meal" line never shows for staff.
 import { Clock, LockKeyhole, ScrollText, Search, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Card from 'react-bootstrap/Card';

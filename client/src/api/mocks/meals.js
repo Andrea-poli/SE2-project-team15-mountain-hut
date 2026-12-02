@@ -3,13 +3,13 @@
 // api/meals.js.
 import { ApiError } from '../client.js';
 import { addDays, startOfWeek, toLocalIsoDate } from '../../utils/format.js';
+import { closedForUser } from './publicSlots.js';
 
 const DELAY_MS = 300;
 const wait = () => new Promise((resolve) => setTimeout(resolve, DELAY_MS));
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_RANGE_DAYS = 31;
-const BOOKING_DEADLINE_MS = 2 * 60 * 60 * 1000; // closed less than 2 h before the start (PO, MH-01)
 
 const POLENTA = '**Polenta** with mushrooms\n- Soup of the day\n  - vegetarian on request\n- *Apple strudel*';
 const DINNER = 'Tonight:\n- Barley soup\n- **Venison stew** with polenta\n- Blueberry tart';
@@ -52,9 +52,9 @@ export async function listMeals(from, to) {
     const startDay = addDays(monday, day);
     const [hours, minutes] = meal.startTime.split(':').map(Number);
     const start = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate(), hours, minutes).getTime();
-    // tooLate wins over full, as on the server (services/availability.js).
+    // tooLate (by role, API 0.3.4) wins over full, as on the server (services/availability.js).
     let bookingState = full ? 'full' : 'bookable';
-    if (start - now < BOOKING_DEADLINE_MS) bookingState = 'tooLate';
+    if (closedForUser(start, now)) bookingState = 'tooLate';
     return { id: index + 1, date: toLocalIsoDate(startDay), ...meal, past: start <= now, bookingState };
   }).filter((meal) => meal.date >= from && meal.date <= to);
 }

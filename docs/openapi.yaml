@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mountain Hut API
-  version: 0.3.3
+  version: 0.3.4
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -104,6 +104,14 @@ info:
       An **active** hike (MH-21) is one `inProgress`, also after its
       expected return: alerts for overdue hikers are MH-24, a later story.
       Party members are MH-23, a later story too.
+
+    Version 0.3.4 (MH-07, PO #35) makes `PublicSlot.bookingState`,
+    `Meal.bookingState` and `checkAvailability` follow the booking rule of
+    the user asking: a logged-in employee or warden can reserve until the
+    slot starts, so for them `tooLate` / not available means only that the
+    slot has started, and a full slot starting within 2 hours is `full`.
+    Guests and hikers keep the 2-hour rule of MH-01. The endpoints stay
+    public, still with no seat counts.
 
     Version 0.3.3 (MH-11, team decision) adds `Meal.bookingState`, with the
     same values and meaning as `PublicSlot.bookingState`, so the meals page
@@ -501,7 +509,9 @@ paths:
         Used by the SlotPicker (date → time → party size) on both the
         availability page and the booking page. All slots with status `open`
         are returned, including full slots and slots that have started or start
-        within 2 hours. `bookingState` is `tooLate` when booking is closed,
+        within 2 hours. `bookingState` is `tooLate` when booking is closed
+        for the user asking (see `PublicSlot.bookingState`: 2 hours before
+        the start for guests and hikers, the start for an employee or warden),
         otherwise `full` when no seats remain, or `bookable`. The SlotPicker
         disables full and too-late slots and shows the reason. No seat counts
         are exposed. A hut may define multiple slots per day with different
@@ -553,8 +563,11 @@ paths:
         so the slot (`{id}`, its numeric id) is the path and the party size
         the query. Checks one slot
         only and never suggests alternatives (PO). A closed
-        slot, a slot in the past, or a slot starting within 2 hours answers
-        `200` with `available: false` and an empty `split` - never an error,
+        slot, a slot in the past, or a slot that can no longer be booked by
+        the user asking answers `200` with `available: false` and an empty
+        `split` - never an error. For guests and hikers that is a slot
+        starting within 2 hours (MH-01); for a logged-in employee or warden,
+        only a slot that has started (MH-07: staff reserve until the start),
         so the answer can be shown in place of the check result. Each item of
         `split` lists the tables selected by the allocation rule and the
         party seats assigned to each. Show hikers the seat split, not table
@@ -581,7 +594,9 @@ paths:
                       - { slotTableId: 7, tableName: T2, seats: 3 }
                       - { slotTableId: 8, tableName: T3, seats: 1 }
                 closedOrTooLate:
-                  summary: Slot closed, already started, or starting within 2 hours
+                  summary: >-
+                    Slot closed, already started, or (guests and hikers only)
+                    starting within 2 hours
                   value:
                     available: false
                     split: []
@@ -621,7 +636,10 @@ paths:
         and the menus, with a link to book. No seat counts, but each meal has
         its `bookingState` (as in `GET /api/public/slots`), so the page links
         only to meals that can still be booked. Past slots of the range are
-        included with `past: true` (their `bookingState` is `tooLate`). Same
+        included with `past: true` (their `bookingState` is `tooLate`). As in
+        `GET /api/public/slots`, `bookingState` follows the rule of the user
+        asking (2 hours before the start for guests and hikers, the start for
+        an employee or warden). Same
         range rules as `GET /api/slots`.
       operationId: listMeals
       security: []
@@ -2021,8 +2039,13 @@ components:
         bookingState:
           type: string
           description: >
-            `tooLate` when the slot has started or starts within 2 hours;
-            `full` when no seats remain; else `bookable` .
+            `tooLate` when booking is closed for the user asking: for guests
+            and hikers when the slot has started or starts within 2 hours
+            (MH-01); for a logged-in employee or warden only when the slot
+            has started (MH-07). Otherwise `full` when no seats remain; else
+            `bookable`. `tooLate` wins over `full`, so a full slot starting
+            within 2 hours is `tooLate` for guests and hikers, `full` for
+            staff.
           enum: [bookable, full, tooLate]
           example: bookable
 
@@ -2308,9 +2331,11 @@ components:
         bookingState:
           type: string
           description: >
-            Same as `PublicSlot.bookingState`: `tooLate` when the slot has
-            started or starts within 2 hours (always for a past meal); `full`
-            when no seats remain; else `bookable`. `tooLate` wins over `full`.
+            Same as `PublicSlot.bookingState`: `tooLate` when booking is
+            closed for the user asking (guests and hikers: started or starting
+            within 2 hours; employee or warden: started; always for a past
+            meal); `full` when no seats remain; else `bookable`. `tooLate`
+            wins over `full`.
           enum: [bookable, full, tooLate]
           example: bookable
         menu:

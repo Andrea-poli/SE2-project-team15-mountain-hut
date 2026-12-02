@@ -23,6 +23,7 @@ import { expectAccessible } from './helpers/axe.js';
 import { registerHiker } from './helpers/booking.js';
 import { expect, test } from './helpers/clock.js';
 import { expectNoHorizontalScroll } from './helpers/layout.js';
+import { createSlot } from './helpers/slots.js';
 
 const STAFF_BOOKING_DAY = '2026-11-20';
 // The slot where staff book the new hiker: one per test and project, so none is created twice.
@@ -62,16 +63,6 @@ async function apiLogin(playwright, baseURL, email, password) {
   } finally {
     await context.dispose();
   }
-}
-
-/**
- * Creates a slot as the employee logged in on `request` (POST /api/slots) and returns it (with its id).
- * Same approach as createSlot in staffReservation.spec.js.
- */
-async function createSlot(request, { date, startTime, endTime, label, tables }) {
-  const created = await request.post('/api/slots', { data: { date, startTime, endTime, label, tables } });
-  expect(created.status(), await created.text()).toBe(201);
-  return created.json();
 }
 
 /**

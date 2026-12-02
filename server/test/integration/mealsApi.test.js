@@ -4,7 +4,8 @@
 //
 //   GET /api/public/meals?from=&to=   public (any user, logged in or not): the open slots of the range with their
 //                                      times, label, `past`, `bookingState` (0.3.3: bookable | full | tooLate, as
-//                                      PublicSlot) and menu; no seats, no tables; same range rules as
+//                                      PublicSlot; 0.3.4: by role, staff until the start) and menu; no seats, no
+//                                      tables; same range rules as
 //                                      GET /api/slots (valid calendar dates, `to` not before `from`, max 31 days)
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -92,6 +93,37 @@ describe('GET /api/public/meals – 200', () => {
     }
   });
 
+  // 0.3.4: staff reserve until the slot starts (MH-07), hikers and guests up to 2 h before (MH-01). now = 10:00.
+  it('gives employee and warden the staff rule: tooLate only once started, full when full within 2 hours', async () => {
+    await slot({ date: TODAY, startTime: '09:00', endTime: '09:45', label: 'Started' });
+    await slot({ date: TODAY, startTime: '11:30', endTime: '12:00', label: 'Within 2 hours' });
+    await fillSlot(await slot({ date: TODAY, startTime: '11:45', endTime: '12:30', label: 'Full and soon', seats: [2] }));
+
+    for (const role of ['employee', 'warden']) {
+      const { agent } = await loggedIn(app, role);
+      const res = await meals({ from: TODAY, to: TODAY }, agent);
+      expect(res.body.map(({ label, past, bookingState }) => [label, past, bookingState]), role).toEqual([
+        ['Started', true, 'tooLate'],
+        ['Within 2 hours', false, 'bookable'],
+        ['Full and soon', false, 'full'],
+      ]);
+    }
+  });
+
+  it('keeps the 2-hour rule for a hiker and a guest', async () => {
+    await slot({ date: TODAY, startTime: '11:30', endTime: '12:00', label: 'Within 2 hours' });
+    await fillSlot(await slot({ date: TODAY, startTime: '11:45', endTime: '12:30', label: 'Full and soon', seats: [2] }));
+    const { agent } = await loggedIn(app, 'hiker');
+
+    for (const client of [agent, request(app)]) {
+      const res = await meals({ from: TODAY, to: TODAY }, client);
+      expect(res.body.map(({ label, bookingState }) => [label, bookingState])).toEqual([
+        ['Within 2 hours', 'tooLate'],
+        ['Full and soon', 'tooLate'],
+      ]);
+    }
+  });
+
   it('gives a slot without a menu yet menu: null', async () => {
     await slot({ date: TOMORROW, label: 'Dinner' });
 
@@ -100,7 +132,7 @@ describe('GET /api/public/meals – 200', () => {
     expect(res.body).toEqual([expect.objectContaining({ label: 'Dinner', menu: null })]);
   });
 
-  it('is public: guest, hiker, employee and warden get the same answer', async () => {
+  it('is public: guest, hiker, employee and warden get the same answer (meals more than 2 hours away)', async () => {
     await slot({ date: TOMORROW, startTime: '12:00', endTime: '14:00', label: 'Lunch', menu: POLENTA });
     await slot({ date: TOMORROW, label: 'Dinner' });
     const guest = await week();

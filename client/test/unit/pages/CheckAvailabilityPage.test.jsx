@@ -19,7 +19,9 @@
 //      C6b guest  → no "Book this table"; a link "Log in or register to book" to
 //                   /login?next=<that same /book?… address, URL-encoded>, so after logging in (or registering
 //                   from the login page) the guest lands on the prefilled Book page.
-//      C6c staff  → (employee, warden) no booking link at all: staff cannot book online.
+//      C6c staff  → (employee, warden) no "Book this table" or login link; since API 0.3.4 a link "New
+//                   reservation" to /staff/bookings/new with the same query, so the MH-07 page opens prefilled.
+//      Staff (API 0.3.4, MH-07): the SlotPicker says slots can be chosen until they start, no 2-hour rule.
 //  C7  Not available → the status region contains "Not available"; no booking or login link and
 //      no alternative slots suggested (PO).
 //  C8  Server error → the message in a role="alert"; no result shown.
@@ -183,12 +185,39 @@ describe('CheckAvailabilityPage', () => {
   it.each([
     ['employee', employee],
     ['warden', warden],
-  ])('C6c: the %s sees the result but no booking link (staff do not book online)', async (_role, user) => {
+  ])('C6c: the %s gets "New reservation", opening the staff page prefilled', async (_role, user) => {
     as(user);
     const region = await checkWith({ available: true, split: split(6) });
     expect(region).toHaveTextContent(/Available/);
+
+    const link = await screen.findByRole('link', { name: 'New reservation' });
+    const url = new URL(link.getAttribute('href'), 'http://localhost');
+    expect(url.pathname).toBe('/staff/bookings/new');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ date: DATE, slotId: '5', partySize: '6' });
     noLink(BOOK_LINK);
     noLink(LOGIN_LINK);
+  });
+
+  it.each([
+    ['employee', employee, 'Full slots and slots that have already started cannot be chosen.'],
+    ['warden', warden, 'Full slots and slots that have already started cannot be chosen.'],
+    ['hiker', hiker, 'Full slots and slots starting in less than 2 hours cannot be chosen.'],
+    ['guest', null, 'Full slots and slots starting in less than 2 hours cannot be chosen.'],
+  ])('Time help for the %s: the booking rule of the role', async (_role, user, help) => {
+    as(user);
+    renderCheck();
+    fireEvent.change(await screen.findByLabelText('Date'), { target: { value: DATE } });
+    await waitFor(() => expect(screen.getByLabelText('Time')).toHaveAccessibleDescription(help));
+  });
+
+  it.each([
+    ['hiker', hiker, BOOK_LINK],
+    ['guest', null, LOGIN_LINK],
+  ])('a %s gets no "New reservation" link', async (_role, user, ownLink) => {
+    as(user);
+    await checkWith({ available: true, split: split(6) });
+    await screen.findByRole('link', { name: ownLink });
+    noLink('New reservation');
   });
 
   it('C7: not available → says so, with no booking or login link and no alternative slots', async () => {
