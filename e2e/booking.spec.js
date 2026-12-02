@@ -9,6 +9,7 @@ import { expectAccessible } from './helpers/axe.js';
 import { bookByApi, confirm, fillForm, registerHiker, slotId } from './helpers/booking.js';
 import { expect, test } from './helpers/clock.js';
 import { expectNoHorizontalScroll } from './helpers/layout.js';
+import { clickNavLink } from './helpers/navbar.js';
 
 const LUNCH = 'Lunch, 12:00 – 14:00';
 const DINNER = 'Dinner – 1st turn, 19:00 – 20:30';
@@ -29,13 +30,6 @@ async function expectConfirmation(page, { date, time, people, seating }) {
   await expect(main).toContainText(people);
   await expect(main).toContainText(seating);
   await expect(main).not.toContainText(/\bT\d\b/); // never the table names
-}
-
-/** Opens the navbar menu when it is collapsed (phone), then follows the link `name`. */
-async function clickNavLink(page, name) {
-  const toggle = page.getByRole('button', { name: 'Open menu' });
-  if (await toggle.isVisible()) await toggle.click();
-  await page.getByRole('navigation').getByRole('link', { name }).click();
 }
 
 test.describe('Book a table', () => {
@@ -63,7 +57,7 @@ test.describe('Book a table', () => {
     await expectNoHorizontalScroll(page);
     await confirm(page);
 
-    const confirmation = { date: 'Fri 6 Nov', time: LUNCH, people: '3 people', seating: '3 seats at one table' };
+    const confirmation = { date: 'Fri 6 Nov 2026', time: LUNCH, people: '3 people', seating: '3 seats at one table' };
     await expectConfirmation(page, confirmation);
     await expect(page).toHaveTitle('Booking confirmed – Mountain Hut');
     await expectAccessible(page);
@@ -154,7 +148,7 @@ test.describe('Book a table', () => {
     await expect(page.getByLabel('Number of people', { exact: true })).toHaveValue('2');
     await confirm(page);
 
-    await expectConfirmation(page, { date: 'Sat 14 Nov', time: LUNCH, people: '2 people', seating: '2 seats at one table' });
+    await expectConfirmation(page, { date: 'Sat 14 Nov 2026', time: LUNCH, people: '2 people', seating: '2 seats at one table' });
     const bookingId = page.url().split('/').pop();
     const booking = await (await page.request.get(`/api/bookings/${bookingId}`)).json();
     expect(booking).toMatchObject({ slot: { id, date }, partySize: 2 });

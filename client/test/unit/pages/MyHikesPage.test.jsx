@@ -5,7 +5,7 @@
 //  H2  The hikes of listMyHikes() in sections, each with an <h2>: "Upcoming" (planned), "In progress",
 //      "Completed"; a section without hikes is not shown.
 //  H3  Each hike shows destination, route, the passage points when given, and departure → expected return:
-//      "Wed 4 Nov 08:30 – 12:00" on the same day, "Tue 3 Nov 07:00 → Wed 4 Nov 15:00" over more days.
+//      "Wed 4 Nov 2026, 08:30 – 12:00" on the same day, "Tue 3 Nov 2026, 07:00 → Wed 4 Nov 2026, 15:00" over more days.
 //      A completed hike says "Completed", a cancelled one (cancelled: true) "Cancelled".
 //  H4  No hikes → only "You have no hikes yet" and one link "Register a hike" (routes.registerHike), no section.
 //  H5  A load error → role=alert with the server message.
@@ -22,6 +22,7 @@ import PageLayout from '../../../src/components/PageLayout.jsx';
 import MyHikesPage from '../../../src/pages/hiker/MyHikesPage.jsx';
 import { routes } from '../../../src/routes.js';
 import { CANCELLED, COMPLETED, hike, IN_PROGRESS, NOW } from '../../helpers/hikes.js';
+import { findNavLink } from '../../helpers/navbar.js';
 import { renderPage } from '../../helpers/renderPage.jsx';
 import { employee, hiker } from '../../helpers/users.js';
 
@@ -59,8 +60,10 @@ describe('MyHikesPage', () => {
 
     expect(await heading()).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe('My hikes – Mountain Hut'));
-    const navbar = screen.getByRole('navigation');
-    expect(await within(navbar).findByRole('link', { name: 'My hikes' })).toHaveAttribute('href', '/my-hikes');
+    // In the navbar's dropdown, marked as the current page.
+    const link = await findNavLink('My hikes');
+    expect(link).toHaveAttribute('href', '/my-hikes');
+    expect(link).toHaveAttribute('aria-current', 'page');
   });
 
   it('H1: is for hikers only (staff get "Page not available")', async () => {
@@ -108,11 +111,11 @@ describe('MyHikesPage', () => {
     const plannedCard = card('Lago Bianco');
     expect(planned).toBeInTheDocument();
     expect(plannedCard).toHaveTextContent('Walk down from the hut to the lake and return by the same way.');
-    expect(plannedCard).toHaveTextContent('Wed 4 Nov 08:30 – 12:00');
+    expect(plannedCard).toHaveTextContent('Wed 4 Nov 2026, 08:30 – 12:00');
 
     const twoDays = card("Punta dell'Aquila");
     expect(twoDays).toHaveTextContent('Belvedere delle Marmotte'); // passage points
-    expect(twoDays).toHaveTextContent('Tue 3 Nov 07:00 → Wed 4 Nov 15:00');
+    expect(twoDays).toHaveTextContent('Tue 3 Nov 2026, 07:00 → Wed 4 Nov 2026, 15:00');
   });
 
   it('H3: marks a completed hike "Completed" and a cancelled one "Cancelled"', async () => {
@@ -160,7 +163,7 @@ describe('MyHikesPage', () => {
     await screen.findByRole('heading', { name: 'Lago Bianco' });
 
     const message = screen.getAllByRole('status').find((el) => el.textContent.includes('Hike registered'));
-    expect(message).toHaveTextContent('Hike registered: Lago Bianco, Wed 4 Nov 08:30 – 12:00');
+    expect(message).toHaveTextContent('Hike registered: Lago Bianco, Wed 4 Nov 2026, 08:30 – 12:00');
     await waitFor(() => expect(message).toHaveFocus());
     expect(card('Lago Bianco')).toHaveTextContent('Registered');
     expect(card("Punta dell'Aquila")).not.toHaveTextContent('Registered');

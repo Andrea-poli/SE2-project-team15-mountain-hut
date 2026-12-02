@@ -272,6 +272,28 @@ svg {
   text-underline-offset: 6px;
 }
 
+/* Hiker's dropdowns (Bookings, Hikes): the current page is underlined as in the bar, not on Bootstrap's blue
+   (the menu is green like the bar: white on it ≥ 4.5:1). Entries are 44px touch targets, like the other entries (section 6). */
+.navbar.bg-primary .dropdown-menu {
+  --bs-dropdown-bg: var(--mh-primary);
+  --bs-dropdown-border-color: var(--mh-primary-active);
+  --bs-dropdown-link-hover-bg: var(--mh-primary-hover);
+  --bs-dropdown-link-active-bg: transparent;
+  --bs-dropdown-link-active-color: var(--mh-on-primary);
+}
+
+.navbar.bg-primary .dropdown-item {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.navbar.bg-primary .dropdown-item.active {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
 /* Hidden until focused (Bootstrap .visually-hidden-focusable), then on top of the navbar. */
 .mh-skip-link:focus {
   position: absolute;

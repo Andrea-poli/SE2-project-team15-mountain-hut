@@ -157,7 +157,7 @@ describe('C2–C5: it reads the list again, asks first, and "Not yet" / "Keep it
 
     expect(box).toHaveAccessibleName('Confirm your safe arrival?');
     expect(box).toHaveTextContent("Punta dell'Aquila");
-    expect(box).toHaveTextContent('Tue 3 Nov 07:00 → Wed 4 Nov 15:00');
+    expect(box).toHaveTextContent('Tue 3 Nov 2026, 07:00 → Wed 4 Nov 2026, 15:00');
     expect(box).toHaveTextContent('The hut will know you are back');
     expect(within(box).getByRole('button', { name: 'Yes, I\'m back' })).toBeEnabled();
     await waitFor(() => expect(within(box).getByRole('button', { name: 'Not yet' })).toHaveFocus());
@@ -169,7 +169,7 @@ describe('C2–C5: it reads the list again, asks first, and "Not yet" / "Keep it
 
     expect(box).toHaveAccessibleName('Mark this hike as completed?');
     expect(box).toHaveTextContent('Lago Bianco');
-    expect(box).toHaveTextContent('Wed 4 Nov 08:30 – 12:00');
+    expect(box).toHaveTextContent('Wed 4 Nov 2026, 08:30 – 12:00');
     expect(box).toHaveTextContent('This hike has not started yet, so it will be marked as cancelled.');
     expect(within(box).getByRole('button', { name: 'Yes, mark as completed' })).toBeEnabled();
     await waitFor(() => expect(within(box).getByRole('button', { name: 'Keep it' })).toHaveFocus());

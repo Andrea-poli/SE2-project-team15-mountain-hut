@@ -54,6 +54,7 @@ import PageLayout from '../../../src/components/PageLayout.jsx';
 import ChangeBookingPage from '../../../src/pages/hiker/ChangeBookingPage.jsx';
 import MyBookingsPage from '../../../src/pages/hiker/MyBookingsPage.jsx';
 import { routes } from '../../../src/routes.js';
+import { findNavLink } from '../../helpers/navbar.js';
 import { renderPage } from '../../helpers/renderPage.jsx';
 import { booking, CANCELLED, NOW, PAST, SOON, UPCOMING } from '../../helpers/myBookings.js';
 import { employee, hiker } from '../../helpers/users.js';
@@ -129,8 +130,10 @@ describe('MyBookingsPage', () => {
     renderPage(<MyBookingsPage />, { path: MY_BOOKINGS, layout: <PageLayout /> });
     expect(await screen.findByRole('heading', { level: 1, name: 'My bookings' })).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe('My bookings – Mountain Hut'));
-    const navbar = screen.getByRole('navigation');
-    expect(await within(navbar).findByRole('link', { name: 'My bookings' })).toHaveAttribute('href', MY_BOOKINGS);
+    // In the navbar's dropdown, marked as the current page.
+    const link = await findNavLink('My bookings');
+    expect(link).toHaveAttribute('href', MY_BOOKINGS);
+    expect(link).toHaveAttribute('aria-current', 'page');
   });
 
   it('M2: one item per booking, in the order of the API', async () => {
@@ -138,8 +141,8 @@ describe('MyBookingsPage', () => {
     await screen.findByRole('heading', { level: 1, name: 'My bookings' });
     const items = await screen.findAllByRole('listitem');
     expect(items).toHaveLength(4);
-    expect(items[0]).toHaveTextContent('Wed 4 Nov');
-    expect(items[1]).toHaveTextContent('Tue 10 Nov');
+    expect(items[0]).toHaveTextContent('Wed 4 Nov 2026');
+    expect(items[1]).toHaveTextContent('Tue 10 Nov 2026');
   });
 
   it('M2: an item shows date, slot, time, party, seating and requirements, never table names', async () => {
@@ -401,6 +404,7 @@ describe('ChangeBookingPage', () => {
     vi.mocked(bookingsApi.changeBooking).mockResolvedValue({ ...NO_LABEL, partySize: 4 });
     renderChange(12);
     const summary = await screen.findByRole('region', { name: 'Your booking' });
+    expect(summary).toHaveTextContent('Thu 12 Nov 2026');
     expect(summary).toHaveTextContent('12:00 – 14:00');
     expect(summary).not.toHaveTextContent('Lunch');
 

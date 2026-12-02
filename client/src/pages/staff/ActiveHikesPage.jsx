@@ -10,25 +10,18 @@ import {
   MapPin,
   NotebookPen,
   PhoneCall,
-  RefreshCw,
   Route,
   Signpost,
   Smartphone,
   UserRound,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import Button from 'react-bootstrap/Button';
 import { listActiveHikes } from '../../api/staff.js';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
 import Loading from '../../components/Loading.jsx';
+import RefreshControl from '../../components/RefreshControl.jsx';
 import { formatDateTime } from '../../utils/format.js';
 import './ActiveHikesPage.css';
-
-/** "HH:MM" of a Date, in the browser's time (the staff's computer at the hut). */
-function timeOf(date) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
 
 /** A missing value, said in words (italic, muted). */
 function Missing({ children }) {
@@ -187,19 +180,16 @@ export default function ActiveHikesPage() {
             {hikes && ` · ${hikes.length} ${hikes.length === 1 ? 'hike' : 'hikes'}`}
           </p>
         </div>
-        <div className="d-flex flex-wrap align-items-center gap-3 flex-shrink-0">
-          {/* The time of the list on screen: during a refresh, and after a failed one, it stays. */}
-          {list && <span className="text-body-secondary">Updated at {timeOf(list.updatedAt)}</span>}
-          <Button
+        <div className="flex-shrink-0">
+          {/* The time of the list on screen: during a refresh, and after a failed one, it stays. During the first
+              read the button is disabled but says "Refresh": there is nothing to refresh yet. */}
+          <RefreshControl
             ref={refreshRef}
-            variant="outline-primary"
-            className="d-inline-flex align-items-center gap-2"
-            onClick={refresh}
+            updatedAt={list?.updatedAt ?? null}
+            refreshing={loading && list !== null}
             disabled={loading}
-          >
-            <RefreshCw aria-hidden="true" size={18} />
-            {loading && list ? 'Refreshing…' : 'Refresh'}
-          </Button>
+            onRefresh={refresh}
+          />
         </div>
       </div>
       {content}

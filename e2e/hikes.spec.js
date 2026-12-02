@@ -7,13 +7,7 @@ import { expectAccessible } from './helpers/axe.js';
 import { registerHiker } from './helpers/booking.js';
 import { expect, test } from './helpers/clock.js';
 import { expectNoHorizontalScroll } from './helpers/layout.js';
-
-/** Opens the navbar menu when it is collapsed (phone), then follows the link `name`. */
-async function clickNavLink(page, name) {
-  const toggle = page.getByRole('button', { name: 'Open menu' });
-  if (await toggle.isVisible()) await toggle.click();
-  await page.getByRole('navigation').getByRole('link', { name }).click();
-}
+import { clickNavLink } from './helpers/navbar.js';
 
 const field = (page, label) => page.getByLabel(label, { exact: true });
 const registerButton = (page) => page.getByRole('button', { name: 'Register hike' });
@@ -54,14 +48,14 @@ test.describe('Register a hike and My hikes', () => {
     await expect(page).toHaveURL('/my-hikes');
     await expect(page).toHaveTitle('My hikes – Mountain Hut');
     await expect(page.getByRole('status').filter({ hasText: 'Hike registered' })).toHaveText(
-      'Hike registered: Alpe Fontana, Tue 3 Nov 08:30 → Wed 4 Nov 15:00',
+      'Hike registered: Alpe Fontana, Tue 3 Nov 2026, 08:30 → Wed 4 Nov 2026, 15:00',
     );
     const upcoming = page.getByRole('region', { name: 'Upcoming' });
     const card = upcoming.getByRole('listitem').filter({ hasText: 'Alpe Fontana' });
     await expect(card).toContainText('Registered');
     await expect(card).toContainText('back by the upper path');
     await expect(card).toContainText('Belvedere delle Marmotte');
-    await expect(card).toContainText('Tue 3 Nov 08:30 → Wed 4 Nov 15:00');
+    await expect(card).toContainText('Tue 3 Nov 2026, 08:30 → Wed 4 Nov 2026, 15:00');
     await expectAccessible(page);
     await expectNoHorizontalScroll(page);
 
@@ -103,7 +97,7 @@ test.describe('Register a hike and My hikes', () => {
 
   test('a hike overlapping another of the hiker\'s hikes is refused under Departure (PO #62)', async ({ page }) => {
     await registerHiker(page.request);
-    await hikeByApi(page, { destination: 'Lago Bianco' }); // Thu 5 Nov 08:00 – 12:00
+    await hikeByApi(page, { destination: 'Lago Bianco' }); // Thu 5 Nov 2026, 08:00 – 12:00
     await page.goto('/hikes/register');
 
     await field(page, 'Destination').fill("Punta dell'Aquila");

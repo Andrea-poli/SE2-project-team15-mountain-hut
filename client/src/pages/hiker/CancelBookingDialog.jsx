@@ -8,7 +8,7 @@ import { CalendarDays, CircleX, Clock, TriangleAlert, Users } from 'lucide-react
 import { cancelBooking } from '../../api/bookings.js';
 import ConfirmDialog from '../../components/ConfirmDialog.jsx';
 import { peopleText } from '../../utils/booking.js';
-import { formatDate, formatTimeRange } from '../../utils/format.js';
+import { formatDateWithYear, formatTimeRange } from '../../utils/format.js';
 
 export default function CancelBookingDialog({ booking, onHide, onCancelled, onStale }) {
   const { slot } = booking;
@@ -37,7 +37,7 @@ export default function CancelBookingDialog({ booking, onHide, onCancelled, onSt
       <div className="d-grid gap-1 mb-3">
         <div className="d-flex align-items-start gap-2 fw-semibold">
           <CalendarDays aria-hidden="true" size={18} className="flex-shrink-0 mt-1" />
-          {formatDate(slot.date)}
+          {formatDateWithYear(slot.date)}
         </div>
         <div className="d-flex align-items-start gap-2">
           <Clock aria-hidden="true" size={18} className="flex-shrink-0 mt-1" />

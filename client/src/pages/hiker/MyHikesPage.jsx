@@ -19,25 +19,17 @@ import ErrorMessage from '../../components/ErrorMessage.jsx';
 import Loading from '../../components/Loading.jsx';
 import RefreshControl from '../../components/RefreshControl.jsx';
 import { routes } from '../../routes.js';
-import { formatDate } from '../../utils/format.js';
+import { formatDateTime } from '../../utils/format.js';
 import CompleteHikeDialog from './CompleteHikeDialog.jsx';
 
-function datePart(hike) {
-  return hike.departureAt.slice(0, 10);
-}
-
-function timePart(value) {
-  return value.slice(11, 16);
-}
-
+// "Tue 1 Dec 2026, 07:00 – 16:00" on one day; "Thu 3 Dec 2026, 08:30 → Fri 4 Dec 2026, 15:00" across days.
 function scheduleText(hike) {
-  const departureDate = datePart(hike);
-  const returnDate = hike.expectedReturnAt.slice(0, 10);
-  const departure = `${formatDate(departureDate)} ${timePart(hike.departureAt)}`;
-  const expectedReturn = `${formatDate(returnDate)} ${timePart(hike.expectedReturnAt)}`;
+  const [departureDate] = hike.departureAt.split('T');
+  const [returnDate, returnTime] = hike.expectedReturnAt.split('T');
+  const departure = formatDateTime(hike.departureAt);
   return departureDate === returnDate
-    ? `${departure} – ${timePart(hike.expectedReturnAt)}`
-    : `${departure} → ${expectedReturn}`;
+    ? `${departure} – ${returnTime}`
+    : `${departure} → ${formatDateTime(hike.expectedReturnAt)}`;
 }
 
 /** Why the dialog did not open: the hike read again is no longer in the state shown on its card. */

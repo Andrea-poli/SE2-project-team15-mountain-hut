@@ -4,26 +4,17 @@
 // progress, so the safe arrival uses the hikes in progress of the demo seed (U3), one per project because the
 // desktop and phone runs share the database: Giulia Neri (desktop, Lago Superiore 09:00 – 13:00) and Paolo Russo
 // (phone, Rifugio Giacoletti 08:00 – 16:00). The other tests register their own hiker and a planned hike.
+import { animationsDone } from './helpers/animations.js';
 import { expectAccessible } from './helpers/axe.js';
 import { registerHiker } from './helpers/booking.js';
 import { expect, test } from './helpers/clock.js';
 import { expectNoHorizontalScroll } from './helpers/layout.js';
+import { clickNavLink } from './helpers/navbar.js';
 
 const SAFE_ARRIVAL_BY_PROJECT = {
-  desktop: { email: 'giulia.neri@example.com', destination: 'Lago Superiore', times: 'Mon 2 Nov 09:00 – 13:00' },
-  phone: { email: 'paolo.russo@example.com', destination: 'Rifugio Giacoletti', times: 'Mon 2 Nov 08:00 – 16:00' },
+  desktop: { email: 'giulia.neri@example.com', destination: 'Lago Superiore', times: 'Mon 2 Nov 2026, 09:00 – 13:00' },
+  phone: { email: 'paolo.russo@example.com', destination: 'Rifugio Giacoletti', times: 'Mon 2 Nov 2026, 08:00 – 16:00' },
 };
-
-/** Opens the navbar menu when it is collapsed (phone), then follows the link `name`. */
-async function clickNavLink(page, name) {
-  const toggle = page.getByRole('button', { name: 'Open menu' });
-  if (await toggle.isVisible()) await toggle.click();
-  await page.getByRole('navigation').getByRole('link', { name }).click();
-}
-
-/** The dialog fades in: axe would read its colours halfway (as in cancelBooking.spec.js). */
-const animationsDone = (page) =>
-  page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
 
 /** The card of a hike in a section of My hikes ("Upcoming", "In progress", "Completed"), by destination. */
 const cardIn = (page, section, destination) =>
@@ -96,7 +87,7 @@ test.describe('Complete a hike (My hikes)', () => {
 
     await page.goto('/my-hikes');
     const card = cardIn(page, 'Upcoming', 'Lago Chiaretto');
-    await expect(card).toContainText('Thu 5 Nov 08:00 – 12:00');
+    await expect(card).toContainText('Thu 5 Nov 2026, 08:00 – 12:00');
     const button = card.getByRole('button', { name: 'Mark as completed' });
 
     await button.click();

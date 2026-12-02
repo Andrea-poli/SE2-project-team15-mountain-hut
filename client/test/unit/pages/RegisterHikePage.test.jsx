@@ -32,6 +32,7 @@ import MyHikesPage from '../../../src/pages/hiker/MyHikesPage.jsx';
 import RegisterHikePage from '../../../src/pages/hiker/RegisterHikePage.jsx';
 import { routes } from '../../../src/routes.js';
 import { hike, NOW } from '../../helpers/hikes.js';
+import { findNavLink } from '../../helpers/navbar.js';
 import { renderPage } from '../../helpers/renderPage.jsx';
 import { employee, hiker } from '../../helpers/users.js';
 
@@ -96,11 +97,10 @@ describe('R1 page and fields', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Register a hike' })).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe('Register a hike – Mountain Hut'));
-    const navbar = screen.getByRole('navigation');
-    expect(await within(navbar).findByRole('link', { name: 'Register a hike' })).toHaveAttribute(
-      'href',
-      '/hikes/register',
-    );
+    // In the navbar's dropdown, marked as the current page.
+    const link = await findNavLink('Register a hike');
+    expect(link).toHaveAttribute('href', '/hikes/register');
+    expect(link).toHaveAttribute('aria-current', 'page');
   });
 
   it('is for hikers only (staff get "Page not available")', async () => {
@@ -296,7 +296,7 @@ describe('R4 registration', () => {
       expectedReturnAt: '2026-11-04T12:00',
     });
     expect(await screen.findByRole('heading', { level: 1, name: 'My hikes' })).toBeInTheDocument();
-    expect(await screen.findByText('Hike registered: Lago Bianco, Wed 4 Nov 08:30 – 12:00')).toBeInTheDocument();
+    expect(await screen.findByText('Hike registered: Lago Bianco, Wed 4 Nov 2026, 08:30 – 12:00')).toBeInTheDocument();
   });
 
   it('sends the passage points when given', async () => {

@@ -8,16 +8,10 @@ import { expectAccessible } from './helpers/axe.js';
 import { bookByApi, registerHiker } from './helpers/booking.js';
 import { expect, test } from './helpers/clock.js';
 import { expectNoHorizontalScroll } from './helpers/layout.js';
+import { clickNavLink } from './helpers/navbar.js';
 
 const FAR = '2026-11-12';
 const TODAY = '2026-11-02';
-
-/** Opens the navbar menu when it is collapsed (phone), then follows the link `name`. */
-async function clickNavLink(page, name) {
-  const toggle = page.getByRole('button', { name: 'Open menu' });
-  if (await toggle.isVisible()) await toggle.click();
-  await page.getByRole('navigation').getByRole('link', { name }).click();
-}
 
 test.describe('My bookings and Change booking', () => {
   test('a hiker changes the party size, then the time, of a booking far from the meal', async ({ page }) => {

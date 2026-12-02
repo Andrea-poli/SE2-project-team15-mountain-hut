@@ -3,6 +3,7 @@
 // through apiFetch; with VITE_USE_MOCKS=true it answers from api/mocks/hikes.js (replaced here, as in
 // bookings.test.js) and sends no request. useMocks is read when the module loads: vi.resetModules.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { hike } from '../../helpers/hikes.js';
 
 async function load(useMocks) {
   vi.stubEnv('VITE_USE_MOCKS', useMocks ? 'true' : 'false');
@@ -16,21 +17,10 @@ async function load(useMocks) {
 
 const reply = (status, data) => new Response(JSON.stringify(data), { status });
 
-const NEW_HIKE = {
-  destination: 'Lago Bianco',
-  route: 'Walk down from the hut to the lake and return by the same way.',
-  passagePoints: null,
-  departureAt: '2026-11-04T08:30',
-  expectedReturnAt: '2026-11-04T12:00',
-};
-const HIKE = {
-  id: 12,
-  ...NEW_HIKE,
-  state: 'planned',
-  cancelled: false,
-  completedAt: null,
-  createdAt: '2026-11-03T09:00:00.000Z',
-};
+// The hike the server answers (test/helpers/hikes.js), and what the form sends to create it (NewHike).
+const HIKE = hike();
+const { destination, route, passagePoints, departureAt, expectedReturnAt } = HIKE;
+const NEW_HIKE = { destination, route, passagePoints, departureAt, expectedReturnAt };
 
 describe('api/hikes', () => {
   afterEach(() => {

@@ -4,7 +4,7 @@
 // Each term has the decorative icon of the same data elsewhere (My bookings, Change booking): I2, issue #39.
 import { Armchair, CalendarDays, Clock, Users } from 'lucide-react';
 import { peopleText, seatSplitText } from '../utils/booking.js';
-import { formatDate, formatTimeRange } from '../utils/format.js';
+import { formatDateWithYear, formatTimeRange } from '../utils/format.js';
 
 /** A term with its icon (aria-hidden: screen readers read the text only). */
 function Term({ icon: Icon, children }) {
@@ -22,7 +22,7 @@ export default function BookingDetails({ booking, className = 'row mb-0', childr
     <dl className={className}>
       {children}
       <Term icon={CalendarDays}>Date</Term>
-      <dd className="col-sm-8">{formatDate(slot.date)}</dd>
+      <dd className="col-sm-8">{formatDateWithYear(slot.date)}</dd>
       <Term icon={Clock}>Time</Term>
       <dd className="col-sm-8">
         {slot.label ? `${slot.label}, ` : ''}
