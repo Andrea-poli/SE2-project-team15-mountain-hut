@@ -52,7 +52,7 @@ function HikeCard({ hike }) {
   const { hiker } = hike;
   const headingId = `hike-${hike.id}-hiker`;
   return (
-    <li className="card">
+    <li className="card" aria-labelledby={headingId}>
       <div className="card-header d-flex flex-wrap align-items-start justify-content-between gap-2 py-3">
         <h2 id={headingId} className="mh-hike-name h4 mb-0 text-break">
           <UserRound aria-hidden="true" size={16} className="flex-shrink-0" />
@@ -181,7 +181,7 @@ export default function ActiveHikesPage() {
       <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 mb-4">
         <div>
           <h1 className="mb-1">Active hikes</h1>
-          {/* Hikes, not hikers: the same hiker can be on two hikes. */}
+          {/* Hikes, not hikers: one hiker can appear twice only when a late hike was never completed and the next one has started (PO #62). */}
           <p className="text-body-secondary mb-0">
             Hikers on a hike now, earliest expected return first
             {hikes && ` · ${hikes.length} ${hikes.length === 1 ? 'hike' : 'hikes'}`}
