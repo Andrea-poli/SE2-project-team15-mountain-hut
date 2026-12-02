@@ -32,6 +32,14 @@ describe('HomePage', () => {
     await userEvent.click(link);
     expect(await screen.findByText('Landed on /availability')).toBeInTheDocument();
   });
+
+  it('leads to the meals page with a real link (MH-11)', async () => {
+    renderPage(<HomePage />, { path: '/' });
+    const link = screen.getByRole('link', { name: 'Meals' });
+    expect(link).toHaveAttribute('href', '/meals');
+    await userEvent.click(link);
+    expect(await screen.findByText('Landed on /meals')).toBeInTheDocument();
+  });
 });
 
 describe('NotFoundPage', () => {

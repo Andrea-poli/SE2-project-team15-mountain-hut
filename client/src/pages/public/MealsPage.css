@@ -1,0 +1,43 @@
+/* MH-11 FE1 – Meals page (MealsPage). The week navigation and the day badges are in WeekNavigation.css. */
+
+/* As many columns as fit (one on a phone); the cards of a row stretch to the same height. */
+.mh-meals-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  gap: 1rem;
+}
+
+/* The menu box: light green-grey, also on the grey of a past card (border and background stay distinct). */
+.mh-meal-menu {
+  padding: 0.5rem 0.625rem;
+  border: 1px solid #e3e7e4;
+  border-radius: 8px;
+  background-color: #f3f5f3;
+}
+
+/* #4a544f: ≥ 4.5:1 on the menu box (#f3f5f3). */
+.mh-meal-menu-title {
+  color: #4a544f;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.mh-meal-no-menu {
+  color: #4a544f;
+  font-style: italic;
+}
+
+.mh-meal-card-past {
+  border-style: dashed;
+  color: var(--mh-muted);
+  background-color: var(--mh-bg);
+}
+
+/* On the grey past card the box turns white with a darker border, so it stays visible; the text is
+   --mh-muted (#55605a), ≥ 4.5:1 on white. */
+.mh-meal-card-past .mh-meal-menu {
+  border-color: #c9cfcb;
+  background-color: var(--mh-surface);
+}
