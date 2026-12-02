@@ -16,6 +16,12 @@ export function formatDate(isoDate) {
   return DATE_FORMAT.format(Date.UTC(year, month - 1, day));
 }
 
+// "2026-12-03T08:30" (hut local, as the API sends it) → "Thu 3 Dec, 08:30". Never parsed as a Date.
+export function formatDateTime(localDateTime) {
+  const [date, time] = localDateTime.split('T');
+  return `${formatDate(date)}, ${time}`;
+}
+
 // "12:00", "14:00" → "12:00 – 14:00" (en dash with spaces).
 export function formatTimeRange(start, end) {
   return `${start} – ${end}`;

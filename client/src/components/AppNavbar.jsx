@@ -82,6 +82,11 @@ export default function AppNavbar() {
                 New reservation
               </NavItem>
             )}
+            {!loading && isStaff && (
+              <NavItem to={routes.staffActiveHikes} icon={Footprints}>
+                Active hikes
+              </NavItem>
+            )}
             {/* Everyone, staff included: the page answers phone questions too (MH-04, contract C6c). */}
             {!loading && (
               <NavItem to={routes.checkAvailability} icon={CalendarSearch}>
