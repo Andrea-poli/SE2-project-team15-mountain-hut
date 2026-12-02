@@ -10,6 +10,10 @@ import { expectNoHorizontalScroll } from './helpers/layout.js';
 
 const ADDRESS = '/staff/hikes';
 
+/** Waits for the CSS transitions to end (e.g. the colours of a button), as in menus.spec.js. */
+const animationsDone = (page) =>
+  page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+
 /** Opens the navbar menu when it is collapsed (phone): its links are on the page only then. */
 async function openMenu(page) {
   const toggle = page.getByRole('button', { name: 'Open menu' });
@@ -97,6 +101,10 @@ test.describe('Active hikes (staff)', () => {
     await expect(refresh).toBeFocused();
     await expect(cardOf(page, 'Luca Verdi')).toBeVisible();
 
+    // The pointer is still on the button, which was disabled: Chromium applies its hover colours a moment later,
+    // with a transition, and axe could measure them halfway. Move the pointer away, then let the colours settle.
+    await page.mouse.move(0, 0);
+    await animationsDone(page);
     await expectAccessible(page);
     await expectNoHorizontalScroll(page);
   });
