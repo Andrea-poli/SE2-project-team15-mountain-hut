@@ -13,8 +13,9 @@ const scrypt = promisify(scryptCallback);
 export const MIN_PASSWORD_LENGTH = 8;
 const SALT_BYTES = 16;
 const KEY_BYTES = 64;
-// Same check as the client (utils/validation.js).
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Same check as the client (utils/validation.js), also used by passwordResetService.js. The parts of the domain
+// cannot contain dots, so there is one way to match and no backtracking on long inputs (SonarCloud S8786, TD1).
+export const EMAIL_RE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
 export const MESSAGES = {
   registrationRequired: 'First name, last name, email, password and mobile number are required',

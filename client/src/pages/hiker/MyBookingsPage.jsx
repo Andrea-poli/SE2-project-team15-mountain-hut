@@ -34,7 +34,7 @@ import ErrorMessage from '../../components/ErrorMessage.jsx';
 import Loading from '../../components/Loading.jsx';
 import { routes } from '../../routes.js';
 import { peopleText, seatSplitText } from '../../utils/booking.js';
-import { formatDate, formatTimeRange } from '../../utils/format.js';
+import { formatDateWithYear, formatTimeRange } from '../../utils/format.js';
 import CancelBookingDialog from './CancelBookingDialog.jsx';
 import './MyBookingsPage.css';
 
@@ -93,7 +93,7 @@ function BookingCard({ booking, past, changed, itemRef, onCancel, cancelRef }) {
           <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
             <h3 id={headingId} className="h5 d-flex align-items-center gap-2 mb-0">
               <CalendarDays aria-hidden="true" size={20} className="flex-shrink-0" />
-              {formatDate(slot.date)}
+              {formatDateWithYear(slot.date)}
             </h3>
             {changed && (
               <span className="mh-booking-label mh-booking-label-changed">

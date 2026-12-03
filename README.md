@@ -36,7 +36,7 @@ Open http://localhost:5173. In development the client calls `/api/...` on its ow
 
 ## Demo accounts
 
-`npm run seed` fills the development database with demo data: slots from 7 days ago to 14 days ahead (lunch, dinner, and a second dinner turn on Saturdays, tables T1–T5) and a few bookings. Dates are relative to today, so the data never gets old: run it again whenever you want a fresh start. It **replaces** every user, slot and booking and logs everybody out; it refuses to run when `NODE_ENV=production`. Unit and integration tests never use it; E2E tests start from it (the E2E server loads it at start, on the fixed E2E day): if you change the demo data, run `npm run test:e2e`.
+`npm run seed` fills the development database with demo data: slots from 7 days ago to 14 days ahead (lunch, dinner, and a second dinner turn on Saturdays, tables T1–T5), a few bookings, menus and hikes. Dates are relative to today, so the data never gets old: run it again whenever you want a fresh start. It **replaces** every user, slot, menu, booking and hike and logs everybody out; it refuses to run when `NODE_ENV=production`. Unit and integration tests never use it; E2E tests start from it (the E2E server loads it at start, on the fixed E2E day): if you change the demo data, run `npm run test:e2e`.
 
 Demo cases, ready to show:
 
@@ -46,12 +46,17 @@ Demo cases, ready to show:
 | Almost full (1 seat left) | tomorrow's lunch |
 | Full (listed, cannot be chosen) | the dinner in 3 days |
 | Past days, greyed out with "Past" (their bookings are only in the data: no page lists bookings yet) | 3, 2 and 1 days ago in the staff week view |
-| Booking closing within 2 hours | today's lunch: set `FAKE_NOW=<today>T10:30` in `.env` and restart, it shows "booking closed" |
+| Booking closing within 2 hours | today's lunch: set `FAKE_NOW=<today>T10:30` in `.env` and restart; guests and hikers see "booking closed", staff can still reserve it until it starts |
 | Party requirements with allergies, without allergies | the lunch in 3 days: Luca Verdi (the PO example), Anna Bianchi (1 vegetarian) |
 | A temporary hiker booked by staff (no email, cannot log in) | the lunch in 3 days: Giorgio Montano |
 | A cancelled booking, then booked again | the lunch in 3 days: Anna Bianchi |
 | Change allowed / not allowed (48 h before the meal) | `hiker@example.com`: the dinner in 3 days / tomorrow's dinner |
 | Copy a week (MH-09) | this week onto the week after next (it has slots and no bookings: its schedule is replaced); onto a week with bookings still to come it is refused, e.g. next week when the data is loaded Fri–Sun |
+| Menus with bold, italic, lists and sub-items (MH-10) | 3 and 2 days ago, yesterday's dinner, today's lunch, lunch and dinner in 2 days and in 3 days; past menus stay fixed (PO #59) |
+| Reuse a previous menu (MH-10) | any slot without a menu, e.g. tomorrow or from day 4: "previous menus" lists each text once (the fondue is on two past dinners) |
+| Meal times and menus, also as a guest (MH-11) | the meals page: this week has slots with and without a menu |
+| Active hikes, earliest return first, one overdue (MH-21) | staff: Luca Verdi (back 1 h ago), Giulia Neri (back in 3 h), Hannah Hiker (back in 4 h), Paolo Russo (back in 6 h), Anna Bianchi (back tomorrow) |
+| My hikes: in progress, planned, cancelled, completed (MH-20, MH-22) | `hiker@example.com`: back safely on the hike in progress, or complete the planned one tomorrow to cancel it |
 
 | Role | Email | Password |
 |---|---|---|
@@ -59,7 +64,7 @@ Demo cases, ready to show:
 | Employee | `employee@example.com` | `employeepass` |
 | Warden | `warden@example.com` | `wardenpass` |
 
-Other hikers with bookings: `marco.rossi@example.com`, `anna.bianchi@example.com`, `luca.verdi@example.com` (password `hikerpass`). The same accounts work in mock mode (`VITE_USE_MOCKS=true`). Passwords are stored hashed (salt + scrypt): plain demo passwords are written only here.
+Other hikers with bookings: `marco.rossi@example.com`, `anna.bianchi@example.com`, `luca.verdi@example.com`; out on a hike: `giulia.neri@example.com`, `paolo.russo@example.com` (password `hikerpass` for all). The same accounts work in mock mode (`VITE_USE_MOCKS=true`). Passwords are stored hashed (salt + scrypt): plain demo passwords are written only here.
 
 ## Scripts (from the root)
 
@@ -179,8 +184,14 @@ server/test/          setupTestDb.js (temporary DB per file), helpers/, unit/, i
 client/src/           React app (App.jsx is a placeholder until U7 Common UI)
 client/test/          unit tests (React Testing Library)
 e2e/                  Playwright tests, one spec per story; helpers/ clock.js, axe.js, layout.js
-docs/                 manual tests
+docs/                 manual tests, API contract (openapi.yaml), technical debt strategy (TD_strategy.md)
 ```
+
+## Technical debt
+
+SonarCloud checks every pull request and `main`; the quality gate on new code is part of the Definition of Done.
+How we prioritise, fix, accept or mark issues, and the decisions of each sprint, are in
+[docs/TD_strategy.md](docs/TD_strategy.md).
 
 ## License
 

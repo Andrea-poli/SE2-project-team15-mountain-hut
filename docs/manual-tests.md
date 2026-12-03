@@ -7,6 +7,7 @@ One row per check: what was checked, result. Minor axe findings that the E2E tes
 ## Minor axe violations
 
 None in the E2E run of 5 Nov 2026 (all scenarios, desktop and phone).
+None in the E2E run of 3 Dec 2026 on `dev` 5e8c153 (sprint 3, 126 tests, desktop and phone).
 
 ## Common base
 
@@ -149,3 +150,92 @@ Days below are relative to the day of the seed ("in 3 days" = today + 3). Fill t
 | Navbar: hiker sees My bookings; employee and warden see New reservation; guest sees neither | Pass |
 | Docker image (README, Docker section): `docker run` with an env file → the app opens, log in with the demo accounts works, a booking prints or sends its email | Pass |
 | `npm run test:e2e` → all passing; minor axe violations printed, if any, copied in "Minor axe violations" above | Pass |
+
+## Sprint 3 (C2)
+
+Same setup as sprint 2: `npm run seed`, then `npm run dev`, browser on http://localhost:5173, no SMTP_* in `.env`.
+Run `npm run seed` again before each story below: hikes and menus are placed relative to the moment of the seed (hike times rounded down to the quarter hour), and some checks complete hikes or change menus.
+Days are relative to the day of the seed. "Keyboard only" and "360 px" as in sprint 2. Fill the Result column with Pass, or Fail plus a short note.
+Checked by: Arad, on `dev` 5e8c153, 3 Dec 2026.
+
+### MH-10 Define menus
+
+| Check | Result |
+|---|---|
+| employee@example.com, Slots, this week: every slot card says "Menu set" or "No menu"; past slots are greyed out with "Past" | Pass |
+| Yesterday's dinner (fondue, PO #59): open the card, "View menu" shows it formatted (bold, italic, list, sub-items); "Edit menu" is shown but unavailable, its tooltip says "This slot has started: its menu can no longer be changed or removed." and pressing it does nothing | Pass |
+| Yesterday's lunch (past, no menu): open the card, "Add menu" is shown but unavailable, its tooltip says "This slot has started: a menu can no longer be added." and pressing it does nothing | Pass |
+| Tomorrow's dinner, open the card, "Add menu": type three dishes on three lines; select one word → Bold, another → Italic; select the lines → List item, one line → Sub-item; the Preview under the field shows it as hikers will see it while you type; "Save menu" → the card says "Menu set", "View menu" shows the same formatting | Pass |
+| Toolbar fixes (#120): select a whole list line ("- Fruit") → Bold gives "- **Fruit**" and the line stays a list item; on "**Apple** pie" select both words → Bold gives "**Apple pie**", no stars visible in View menu or on Meals | Pass |
+| Save with an empty menu → "Enter the menu.", focus on the field, nothing saved; more than 2000 characters → "The menu must be 2000 characters or fewer." | Pass |
+| Reuse (tomorrow's lunch, "Add menu"): "Reuse a previous menu", search "fondue" → listed once (it is on two past dinners); "Use this menu" → the text is copied and "Menu of …, … copied: change it if needed, then save." appears; save → menu set. A search with no match → "No previous menus contain this text." | Pass |
+| "Edit menu" on that slot → "Remove menu" → "Remove the menu of this slot?": "Keep it" changes nothing; "Yes, remove" → the card says "No menu" again | Pass |
+| warden@example.com can add and edit menus too; a hiker gets "Page not available" on /staff/slots | Pass |
+| Keyboard only: open Add menu, toolbar buttons with Tab + Enter, Save menu; the focus starts in the dialog, stays inside, and after an error moves to the field | Pass. Minor: after saving a new menu or removing one the focus goes to the top of the page (the button that opened the dialog is replaced: Add menu ↔ View menu); after editing it goes back to View menu |
+| 360 px: the editor with toolbar, preview and previous menus, and View menu, fit without horizontal scroll | Pass |
+
+### MH-11 View meal details
+
+| Check | Result |
+|---|---|
+| Guest: navbar "Meals" → /meals, heading "Meals"; this week's days with meals, each meal with its name, times and menu (formatted as written) or "No menu yet" | Pass |
+| Past meals are greyed out with "Past" and have no link; the dinner in 3 days (full) says "Full: no seats left" and has no link; the other meals have "Check availability" | Pass |
+| Week navigation: next week → its meals, the address gets `?week=`; "Today" goes back to this week; a week without slots → "No meals this week." | Pass |
+| Guest: "Check availability" on the lunch in 2 days → Check availability with that day and meal already chosen; party 2 → "Check" → available, "Log in or register to book" → log in as hiker@example.com → Book a table with the same day, meal and party | Pass |
+| hiker@example.com: Meals → "Check availability" on a dinner in 5 days → "Book this table" → Book a table prefilled → book → confirmation | Pass |
+| Booking closing within 2 hours: between 17:00 and 19:00 today's dinner, otherwise `FAKE_NOW=<today>T10:30` in `.env` and restart for today's lunch: as guest or hiker it says "Bookings close 2 hours before the meal" without a link; as employee it still has the link (staff reserve until the meal starts). Remove FAKE_NOW afterwards | Pass (checked on today's dinner between 17:00 and 19:00, no FAKE_NOW) |
+| Keyboard only: Meals, week buttons, each "Check availability" link (its name says which meal and day) | Pass |
+| 360 px: the meals with long menus, no horizontal scroll | Pass |
+
+### MH-20 Register a hike
+
+| Check | Result |
+|---|---|
+| hiker@example.com: navbar "Hikes" → "Register a hike" → /hikes/register; "Choose a suggested hike" → "Lago Bianco" fills destination and route (both still editable) | Pass |
+| Departure in 3 days 08:00, expected return the same day 12:00 → "Register hike" → My hikes, message "Hike registered: Lago Bianco, …" with the focus on it, the hike in "Upcoming" marked "Registered"; the dates show the year | Pass |
+| Another hike in 3 days 10:00 – 14:00 → "This hike overlaps another of your hikes" under Departure, nothing registered (PO #62) | Pass |
+| Departure earlier today → "Departure must be in the future"; return before departure → "Expected return must be after departure"; empty form → "Destination is required", "Route is required" and the two date errors, focus on the first wrong field | Pass |
+| A hike over two days (in 4 days 07:00 → in 5 days 15:00) → shown as "<day> 07:00 → <day> 15:00" with both dates | Pass |
+| My hikes of hiker@example.com after the seed: "Upcoming" (Colle delle Traversette, tomorrow), "In progress" (Rifugio Quintino Sella), "Completed" (Punta Gastaldi "Cancelled", Lago Grande di Viso "Completed") | Pass |
+| marco.rossi@example.com sees only his own hike (Lago Fiorenza, Completed); a newly registered hiker sees "You have no hikes yet" and a "Register a hike" link | Pass |
+| employee@example.com: no "Hikes" menu; /hikes/register and /my-hikes → "Page not available" | Pass |
+| Keyboard only: the suggested hike select, every field, Register hike; after an error the focus goes to the wrong field | Pass |
+| 360 px: form and My hikes, no horizontal scroll | Pass |
+
+### MH-21 View active hikes
+
+| Check | Result |
+|---|---|
+| employee@example.com: navbar "Active hikes" → /staff/hikes, "Hikers on a hike now, earliest expected return first · 5 hikes", in this order: Luca Verdi, Giulia Neri, Hannah Hiker, Paolo Russo, Anna Bianchi | Pass |
+| Luca Verdi (back 1 h ago) is shown like the others, with no late mark (overdue hikers are MH-24) | Pass |
+| Each card: expected return, destination, route, passage points, departure, phone, emergency contact, email, notes, dates with the year; missing values in words: Luca "No emergency contact" and "No notes", Paolo "No passage points"; Hannah's notes "Registered mountain guide" | Pass |
+| Planned, cancelled and completed hikes are not listed: one card for Hannah, none for Marco | Pass |
+| Refresh: in a private window log in as giulia.neri@example.com (hikerpass) and confirm her safe arrival on My hikes; back on Active hikes, "Refresh" → Giulia is gone, "4 hikes", "Updated at" shows the new time, the focus stays on Refresh | Pass (Giulia's arrival confirmed from a second session) |
+| warden@example.com sees the same page; a hiker has no "Active hikes" and gets "Page not available" on /staff/hikes; a guest is sent to the login page | Pass |
+| Keyboard only: navbar entry, Refresh, every card readable in order | Pass |
+| 360 px: the cards (long routes, emails) fit, no horizontal scroll | Pass |
+
+### MH-22 Confirm safe arrival
+
+| Check | Result |
+|---|---|
+| hiker@example.com, My hikes: "I'm back safely" on the hike in progress, "Mark as completed" on the planned one, no button on completed or cancelled hikes | Pass |
+| "I'm back safely" → dialog "Confirm your safe arrival?" with destination and times, focus on "Not yet"; "Not yet", Esc and the close button change nothing | Pass |
+| "Yes, I'm back" → "Safe arrival confirmed: Rifugio Quintino Sella. Welcome back!", the hike moves to "Completed" marked "Completed", no button; after a page reload it is still completed; employee, Active hikes → Hannah is no longer listed | Pass |
+| "Mark as completed" on Colle delle Traversette → dialog "Mark this hike as completed?" that says it will be marked as cancelled, red confirm button, focus on "Keep it"; "Keep it" changes nothing; "Yes, mark as completed" → "Hike cancelled: Colle delle Traversette.", the hike in "Completed" marked "Cancelled" | Pass |
+| Two tabs as paolo.russo@example.com on My hikes: complete the hike in the first tab, then "I'm back safely" in the second → no dialog, "Rifugio Giacoletti is already completed." and the list is updated | Pass (the other tab done with a second request from the same login) |
+| Two tabs again (after a new seed): open the dialog in the second tab, complete the hike in the first, then "Yes, I'm back" in the second → "The hike is already completed" as an error, the dialog closes, the list is updated | Pass (with Anna's hike instead of a new seed) |
+| "Refresh" on My hikes reads the list again ("Updated at" changes) | Pass |
+| Keyboard only: Tab to the button, Enter, the focus stays inside the dialog, Enter on the confirm button; afterwards the focus is on the message | Pass |
+| 360 px: My hikes cards and both dialogs fit, buttons readable | Pass |
+
+### Common base, sprint 3
+
+| Check | Result |
+|---|---|
+| Navbar by role: guest (Meals, Check availability, Log in, Register); hiker (Meals, "Bookings" with Book a table and My bookings, "Hikes" with Register a hike and My hikes, name, Log out); employee and warden (Slots, New reservation, Active hikes, Meals, Check availability, name, Log out) | Pass |
+| 360 px: "Open menu" shows the same entries; the "Bookings" and "Hikes" dropdowns open and work with the keyboard | Pass |
+| Dates with the year on bookings and hikes (My bookings, Booking confirmed, the Cancel booking dialog, My hikes, Active hikes); slots, meals and menus keep the date without the year (the week header has it) | Pass |
+| Register and Log in still accept normal email addresses after the email check change (TD1, #112); "name@" → an error under Email | Pass |
+| `npm run test:e2e` → all passing; minor axe violations printed, if any, copied in "Minor axe violations" above | Pass: 126/126, no minor axe violations |
+| Docker image of the release (README, Docker section): the app opens, the demo accounts log in, Meals and Active hikes show the demo data | Pass: `docker compose up --build` from `dev` 5e8c153 on a fresh volume, `node docker/smoke-test.js` 41/41; pages, the three demo accounts, Meals and Active hikes (5 hikes) as in the demo data |

@@ -16,6 +16,18 @@ export function formatDate(isoDate) {
   return DATE_FORMAT.format(Date.UTC(year, month - 1, day));
 }
 
+// "2027-01-08" → "Fri 8 Jan 2027": where the year matters (bookings, hikes). The year is added to formatDate
+// (Intl with a year would write "Fri, 8 Jan 2027").
+export function formatDateWithYear(isoDate) {
+  return `${formatDate(isoDate)} ${isoDate.slice(0, 4)}`;
+}
+
+// "2026-12-03T08:30" (hut local, as the API sends it) → "Thu 3 Dec 2026, 08:30". Never parsed as a Date.
+export function formatDateTime(localDateTime) {
+  const [date, time] = localDateTime.split('T');
+  return `${formatDateWithYear(date)}, ${time}`;
+}
+
 // "12:00", "14:00" → "12:00 – 14:00" (en dash with spaces).
 export function formatTimeRange(start, end) {
   return `${start} – ${end}`;

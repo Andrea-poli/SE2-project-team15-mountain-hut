@@ -1,4 +1,8 @@
-// Shared table allocation of MH-01
+// Shared table allocation of MH-01, and the booking state of a slot (public slots MH-01, meals MH-11).
+// The booking deadline depends on who asks: hikers and guests up to 2 h before the start (MH-01), staff until the
+// slot starts (MH-07). closedFor is that one rule, used by bookingState and by the availability check.
+import * as bookingDao from '../dao/bookingDao.js';
+import { hasStarted } from './slotService.js';
 
 const BOOKING_DEADLINE_MS = 2 * 60 * 60 * 1000; // a slot can be booked up to 2 h before it starts (PO, MH-01)
 
@@ -82,4 +86,30 @@ export function bookingClosed(slot, now) {
   const [hours, minutes] = slot.startTime.split(':').map(Number);
   const start = new Date(year, month - 1, day, hours, minutes);
   return start.getTime() - now.getTime() < BOOKING_DEADLINE_MS;
+}
+
+/**
+ * True when the slot can no longer be booked by this role: for staff (employee or warden) once it has started
+ * (MH-07), for hikers and guests also less than 2 h before the start (bookingClosed, MH-01).
+ * @param {{ date: string, startTime: string }} slot
+ * @param {Date} at the "now" of the request (one now() per request, clock.js)
+ * @param {{ staff?: boolean }} [role] staff: hasRole(req.user, ['employee'])
+ */
+export function closedFor(slot, at, { staff = false } = {}) {
+  return staff ? hasStarted(slot, at) : bookingClosed(slot, at);
+}
+
+/**
+ * The booking state of a slot for this role (openapi: PublicSlot.bookingState, Meal.bookingState).
+ * tooLate (closedFor: started, or for hikers and guests less than 2 h before the start) wins over full: the slot
+ * cannot be booked anyway. So staff see 'full' on a full slot starting within 2 h, hikers and guests 'tooLate'.
+ * @param {{ id: number, date: string, startTime: string, tables: { id: number, seats: number }[] }} slot
+ * @param {Date} at the "now" of the request (one now() per request, clock.js)
+ * @param {{ staff?: boolean }} [role] staff: hasRole(req.user, ['employee'])
+ * @returns {Promise<'bookable' | 'full' | 'tooLate'>}
+ */
+export async function bookingState(db, slot, at, role = {}) {
+  if (closedFor(slot, at, role)) return 'tooLate';
+  const free = freeSeats(slot.tables, await bookingDao.allocationsForSlot(db, slot.id));
+  return free === 0 ? 'full' : 'bookable';
 }

@@ -23,7 +23,7 @@ import { useFormErrors } from '../../hooks/useFormErrors.js';
 import { useUnsavedChangesWarning } from '../../hooks/useUnsavedChangesWarning.js';
 import { routes } from '../../routes.js';
 import { peopleText, seatSplitText } from '../../utils/booking.js';
-import { formatDate, formatTimeRange } from '../../utils/format.js';
+import { formatDateWithYear, formatTimeRange } from '../../utils/format.js';
 import { slotPickerFieldIds, validateSlotPicker } from '../../utils/slotPicker.js';
 import { areRequirementsValid } from '../../utils/validation.js';
 
@@ -64,7 +64,7 @@ function BookingSummary({ booking }) {
         Your booking
       </h2>
       <p className="d-flex flex-wrap column-gap-3 row-gap-1 mb-0">
-        {part(CalendarDays, formatDate(slot.date))}
+        {part(CalendarDays, formatDateWithYear(slot.date))}
         {part(Clock, `${slot.label ? `${slot.label}, ` : ''}${formatTimeRange(slot.startTime, slot.endTime)}`)}
         {part(Users, peopleText(booking.partySize))}
         {seats && part(Armchair, seats)}

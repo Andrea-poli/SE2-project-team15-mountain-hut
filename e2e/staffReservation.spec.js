@@ -13,6 +13,7 @@ import { expectAccessible } from './helpers/axe.js';
 import { fillForm, registerHiker } from './helpers/booking.js';
 import { expect, test } from './helpers/clock.js';
 import { expectNoHorizontalScroll } from './helpers/layout.js';
+import { createSlot, logInByApi, slotOptionText } from './helpers/slots.js';
 
 const DINNER = 'Dinner – 1st turn, 19:00 – 20:30';
 const SOON_SLOT_BY_PROJECT = {
@@ -37,12 +38,7 @@ const TODAY = '2026-11-02';
 const confirmed = (page) => page.getByRole('heading', { level: 1, name: 'Reservation confirmed' });
 const passwordRegion = (page) => page.getByRole('region', { name: /password/i });
 
-async function logInAsEmployee(page) {
-  const res = await page.request.post('/api/auth/login', {
-    data: { email: 'employee@example.com', password: 'employeepass' },
-  });
-  expect(res.ok(), await res.text()).toBe(true);
-}
+const logInAsEmployee = (page) => logInByApi(page.request, 'employee@example.com', 'employeepass');
 
 async function openReservationPage(page) {
   await page.goto('/staff/bookings/new');
@@ -63,16 +59,6 @@ async function confirmReservation(page) {
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
 }
 
-/**
- * Creates a slot as the logged-in employee (POST /api/slots) and returns its label in the time menus,
- * e.g. "Brunch, 11:00 – 11:30".
- */
-async function createSlot(page, { date, startTime, endTime, label, tables }) {
-  const created = await page.request.post('/api/slots', { data: { date, startTime, endTime, label, tables } });
-  expect(created.status(), await created.text()).toBe(201);
-  return `${label}, ${startTime} – ${endTime}`;
-}
-
 /** Check availability (MH-04) for `people` in the slot `time` (its menu label) of `date`: true when "Available". */
 async function isAvailable(page, date, time, people) {
   await page.goto('/availability');
@@ -87,12 +73,14 @@ test.describe('Reserve for a hiker', () => {
   test.beforeEach(async ({ page }) => logInAsEmployee(page));
 
   test('E1: quick entry for a temporary hiker; Check availability then shows fewer free seats', async ({ page }) => {
-    const tea = await createSlot(page, {
-      date: TODAY,
-      ...TEA_SLOT_BY_PROJECT[test.info().project.name],
-      label: 'Afternoon tea',
-      tables: TEA_TABLES,
-    });
+    const tea = slotOptionText(
+      await createSlot(page.request, {
+        date: TODAY,
+        ...TEA_SLOT_BY_PROJECT[test.info().project.name],
+        label: 'Afternoon tea',
+        tables: TEA_TABLES,
+      }),
+    );
     expect(await isAvailable(page, TODAY, tea, TEA_SEATS)).toBe(true); // the whole slot is free
 
     await openReservationPage(page);
@@ -201,12 +189,14 @@ test.describe('Reserve for a hiker', () => {
     page,
   }) => {
     // A slot of today starting within 2 hours of E2E_NOW (10:00), created by the employee (beforeEach login).
-    const soon = await createSlot(page, {
-      date: TODAY,
-      ...SOON_SLOT_BY_PROJECT[test.info().project.name],
-      label: 'Brunch',
-      tables: [{ name: 'T1', seats: 4 }],
-    });
+    const soon = slotOptionText(
+      await createSlot(page.request, {
+        date: TODAY,
+        ...SOON_SLOT_BY_PROJECT[test.info().project.name],
+        label: 'Brunch',
+        tables: [{ name: 'T1', seats: 4 }],
+      }),
+    );
 
     await openReservationPage(page);
     await page.getByRole('radio', { name: 'Quick entry' }).check();

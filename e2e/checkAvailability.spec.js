@@ -1,7 +1,7 @@
 // MH-04 FT1 – E2E of the Check availability page, at desktop and 360 px (playwright.config.js).
 // Same contract as client/test/unit/pages/CheckAvailabilityPage.test.jsx (C1–C9): one page for everyone,
 // the action after "Available" depends on the role (C6: hiker → "Book this table", guest → "Log in or
-// register to book", staff → nothing).
+// register to book", staff → "New reservation", API 0.3.4).
 //
 // Data: the E2E server starts on an EMPTY database (server/src/index.js deletes it in e2e). The slots and
 // accounts needed come from the demo seed (U10): the E2E start must load it (see PR #14). Until that and
@@ -101,7 +101,7 @@ test.describe('Check availability as a logged-in user', () => {
     await expectAccessible(page);
   });
 
-  test('an employee sees the result but no booking link', async ({ page }) => {
+  test('an employee gets "New reservation" (prefilled), not the links of hikers and guests', async ({ page }) => {
     await page.goto('/login?next=%2Favailability');
     await logIn(page, 'employee@example.com', 'employeepass');
     await expect(page.getByRole('heading', { level: 1, name: 'Check availability' })).toBeVisible();
@@ -110,5 +110,10 @@ test.describe('Check availability as a logged-in user', () => {
     await expect(page.getByRole('status').filter({ hasText: /Available/ })).toBeVisible();
     await expect(page.getByRole('link', { name: BOOK_LINK })).toHaveCount(0);
     await expect(page.getByRole('link', { name: LOGIN_LINK })).toHaveCount(0);
+    // In the result, not the navbar entry of the same name.
+    await expect(page.getByRole('main').getByRole('link', { name: 'New reservation', exact: true })).toHaveAttribute(
+      'href',
+      `/staff/bookings/new?date=${TOMORROW}&slotId=${await page.getByLabel('Time', { exact: true }).inputValue()}&partySize=2`,
+    );
   });
 });

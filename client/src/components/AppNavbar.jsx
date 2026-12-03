@@ -1,11 +1,29 @@
 // Navbar with the entries of the current role. Colours in theme.css (.navbar.bg-primary).
 // NavLink marks the current page with the "active" class and aria-current="page".
-import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, DoorClosed, DoorOpen, Mountain, User, UserPlus } from 'lucide-react';
+// Hikers: "Meals", then two dropdowns, "Bookings" (Book a table, My bookings) and "Hikes" (Register a hike, My hikes);
+// the dropdown holding the current page is marked active too. Guests and staff have plain entries.
+import {
+  Backpack,
+  BookOpenCheck,
+  CalendarCheck,
+  CalendarDays,
+  CalendarPlus,
+  CalendarSearch,
+  DoorClosed,
+  DoorOpen,
+  Footprints,
+  HikingStick,
+  Mountain,
+  Soup,
+  User,
+  UserPlus,
+} from 'lucide-react';
 import { useState } from 'react';
 import Container from 'react-bootstrap/Container';
 import Nav from 'react-bootstrap/Nav';
 import Navbar from 'react-bootstrap/Navbar';
-import { Link, NavLink, useNavigate } from 'react-router';
+import NavDropdown from 'react-bootstrap/NavDropdown';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import { hasRole, homeFor } from '../auth/roles.js';
 import { useAuth } from '../auth/useAuth.js';
 import { routes } from '../routes.js';
@@ -23,10 +41,52 @@ function NavItem({ to, icon: Icon, children, className }) {
   );
 }
 
+// An entry of a hiker's dropdown: the same NavLink (aria-current, "active") as NavItem, inside the menu.
+// No eventKey and no active: with either, react-bootstrap adds aria-selected, not allowed on a link (axe). Without
+// a key collapseOnSelect does not fire, so `onChoose` closes the phone menu itself (as the logo does).
+function DropdownItem({ to, icon: Icon, onChoose, children }) {
+  return (
+    <NavDropdown.Item as={NavLink} to={to} onClick={onChoose}>
+      <Icon aria-hidden="true" size={20} className="me-2" />
+      {children}
+    </NavDropdown.Item>
+  );
+}
+
+/** True when `pathname` is `to` or a page under it, as NavLink decides (e.g. /my-bookings/12/change). */
+const isUnder = (pathname, to) => pathname === to || pathname.startsWith(`${to}/`);
+
+/**
+ * A hiker's dropdown. The title (icon and text) is the toggle's name; NavDropdown gives it aria-expanded and the
+ * keyboard (Enter/Space opens, arrows move, Escape closes). `active` when the current page is one of its entries.
+ */
+function HikerDropdown({ id, icon: Icon, title, entries, onChoose }) {
+  const { pathname } = useLocation();
+  return (
+    <NavDropdown
+      id={id}
+      active={entries.some(({ to }) => isUnder(pathname, to))}
+      title={
+        <>
+          <Icon aria-hidden="true" size={20} className="me-2" />
+          {title}
+        </>
+      }
+    >
+      {entries.map(({ to, icon, label }) => (
+        <DropdownItem key={to} to={to} icon={icon} onChoose={onChoose}>
+          {label}
+        </DropdownItem>
+      ))}
+    </NavDropdown>
+  );
+}
+
 export default function AppNavbar() {
   const { user, loading, logout } = useAuth();
   const navigate = useNavigate();
   const isStaff = hasRole(user, ['employee']);
+  const isHiker = hasRole(user, ['hiker']);
   // Mobile menu open or closed: controlled, so the toggle can expose aria-expanded and the
   // logo and logout can close the menu too.
   const [expanded, setExpanded] = useState(false);
@@ -69,21 +129,47 @@ export default function AppNavbar() {
                 New reservation
               </NavItem>
             )}
-            {/* Everyone, staff included: the page answers phone questions too (MH-04, contract C6c). */}
+            {!loading && isStaff && (
+              <NavItem to={routes.staffActiveHikes} icon={Footprints}>
+                Active hikes
+              </NavItem>
+            )}
+            {/* MH-11: meal times and menus, for everyone (guests, hikers and staff). */}
             {!loading && (
+              <NavItem to={routes.meals} icon={Soup}>
+                Meals
+              </NavItem>
+            )}
+            {/* Guests and staff (staff answer phone questions with it, MH-04, contract C6c). Not for hikers:
+                they reach it from a meal (Meals) or check while booking (Book a table). */}
+            {!loading && user?.role !== 'hiker' && (
               <NavItem to={routes.checkAvailability} icon={CalendarSearch}>
                 Check availability
               </NavItem>
             )}
-            {user?.role === 'hiker' && (
-              <NavItem to={routes.book} icon={CalendarPlus}>
-                Book a table
-              </NavItem>
+            {isHiker && (
+              <HikerDropdown
+                id="nav-bookings"
+                icon={BookOpenCheck}
+                title="Bookings"
+                onChoose={() => setExpanded(false)}
+                entries={[
+                  { to: routes.book, icon: CalendarPlus, label: 'Book a table' },
+                  { to: routes.myBookings, icon: CalendarCheck, label: 'My bookings' },
+                ]}
+              />
             )}
-            {user?.role === 'hiker' && (
-              <NavItem to={routes.myBookings} icon={CalendarCheck}>
-                My bookings
-              </NavItem>
+            {isHiker && (
+              <HikerDropdown
+                id="nav-hikes"
+                icon={Backpack}
+                title="Hikes"
+                onChoose={() => setExpanded(false)}
+                entries={[
+                  { to: routes.registerHike, icon: Footprints, label: 'Register a hike' },
+                  { to: routes.myHikes, icon: HikingStick, label: 'My hikes' },
+                ]}
+              />
             )}
           </Nav>
           <Nav className="align-items-md-center">

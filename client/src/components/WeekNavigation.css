@@ -1,0 +1,33 @@
+/* Week navigation (WeekNavigation) and the day badges of the week pages (staff slots, public meals). */
+.mh-week-navigation {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 0 0 20rem;
+  width: 20rem;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.mh-week-range {
+  min-width: 0;
+}
+
+.mh-today-label {
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--bs-border-radius-pill);
+  background-color: var(--mh-highlight);
+  color: var(--mh-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.mh-past-label {
+  padding: 0 0.375rem;
+  border: var(--bs-border-width) solid var(--mh-muted);
+  border-radius: var(--bs-border-radius-pill);
+  color: var(--mh-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}

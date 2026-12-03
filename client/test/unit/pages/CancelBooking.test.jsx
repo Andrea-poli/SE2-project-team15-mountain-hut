@@ -119,7 +119,7 @@ describe('K2–K3: it asks first, and "Keep it" changes nothing', () => {
     renderList();
     await openDialog();
 
-    expect(dialog()).toHaveTextContent('Tue 10 Nov');
+    expect(dialog()).toHaveTextContent('Tue 10 Nov 2026');
     expect(dialog()).toHaveTextContent('Lunch, 12:00 – 14:00');
     expect(dialog()).toHaveTextContent('3 people');
     expect(dialog()).toHaveTextContent(/cannot be undone/);

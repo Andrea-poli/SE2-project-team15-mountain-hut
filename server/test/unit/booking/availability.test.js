@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocate, bookingClosed, freeSeats } from '../../../src/services/availability.js';
+import { allocate, bookingClosed, closedFor, freeSeats } from '../../../src/services/availability.js';
 
 describe('allocate', () => {
   it.each([0, -1, 1.5])('rejects invalid party size %s', (partySize) => {
@@ -118,5 +118,21 @@ describe('bookingClosed', () => {
 
   it('closes booking already started', () => {
     expect(bookingClosed(slot, new Date(2026, 10, 2, 14, 0))).toBe(true);
+  });
+});
+
+describe('closedFor', () => {
+  const slot = { date: '2026-11-02', startTime: '14:00' };
+  const at = (hours, minutes) => new Date(2026, 10, 2, hours, minutes);
+
+  it('hikers and guests (no role, or staff: false): the 2-hour rule of bookingClosed', () => {
+    expect(closedFor(slot, at(12, 0))).toBe(false);
+    expect(closedFor(slot, at(12, 1))).toBe(true);
+    expect(closedFor(slot, at(12, 1), { staff: false })).toBe(true);
+  });
+
+  it('staff: open until the slot starts, closed from its start time on', () => {
+    expect(closedFor(slot, at(13, 59), { staff: true })).toBe(false);
+    expect(closedFor(slot, at(14, 0), { staff: true })).toBe(true);
   });
 });

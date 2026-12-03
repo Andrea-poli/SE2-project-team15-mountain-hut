@@ -5,36 +5,29 @@
 // MH-09 FE1 – "Copy week" copies the slots of the shown week into another week (CopyWeekDialog), then shows the
 // target week with a summary of the slots copied, of the ones they replaced and of the ones skipped (already past
 // or overlapping a slot already under way).
-import { CalendarDays, ChevronLeft, ChevronRight, Copy, Plus } from 'lucide-react';
+// MH-10 FE1 – on the open slot card, "View menu" shows the menu in a dialog in the middle of the page
+// (MenuViewDialog), whose "Edit menu" opens the editor (MenuEditorDialog); "Add menu" opens the editor directly.
+// Only slots not started yet can get or change a menu (PO, issue #59): past ones show it read-only.
+// The saved slot replaces the old one in the week, and a message says which slot changed.
+import { CalendarDays, Copy, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Alert from 'react-bootstrap/Alert';
 import Button from 'react-bootstrap/Button';
 import Card from 'react-bootstrap/Card';
 import Collapse from 'react-bootstrap/Collapse';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { listSlots } from '../../api/slots.js';
 import CopyWeekDialog from '../../components/CopyWeekDialog.jsx';
+import MenuEditorDialog from '../../components/MenuEditorDialog.jsx';
+import MenuViewDialog from '../../components/MenuViewDialog.jsx';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
 import Loading from '../../components/Loading.jsx';
 import SlotCard from '../../components/SlotCard.jsx';
+import WeekNavigation from '../../components/WeekNavigation.jsx';
+import useWeekParam from '../../hooks/useWeekParam.js';
 import './SlotsWeekPage.css';
 import { routes } from '../../routes.js';
-import {
-  addDays,
-  formatDate,
-  formatTimeRange,
-  formatWeekRange,
-  startOfWeek,
-  toLocalIsoDate,
-} from '../../utils/format.js';
-
-function parseWeekStart(value) {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const [year, month, day] = value.split('-').map(Number);
-  const date = new Date(year, month - 1, day);
-  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null;
-  return startOfWeek(date);
-}
+import { addDays, formatDate, formatTimeRange, toLocalIsoDate } from '../../utils/format.js';
 
 const countOf = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
 
@@ -68,16 +61,6 @@ function copySummary({ created, replaced, skipped }) {
 export default function SlotsWeekPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const currentWeek = startOfWeek(new Date());
-  const requestedWeek = searchParams.get('week');
-  // If the requested week is invalid or missing, default to the current week.
-  const weekStart = parseWeekStart(requestedWeek) ?? currentWeek;
-  const weekEnd = addDays(weekStart, 6);
-  const from = toLocalIsoDate(weekStart);
-  const to = toLocalIsoDate(weekEnd);
-  const rangeKey = `${from}:${to}`;
-  const todayDate = toLocalIsoDate(new Date());
   const [slotResult, setSlotResult] = useState({ rangeKey: null, slots: [], error: null });
   const [selectedSlotId, setSelectedSlotId] = useState(null);
   const [createdSlot, setCreatedSlot] = useState(() => location.state?.created ?? null);
@@ -85,6 +68,10 @@ export default function SlotsWeekPage() {
   // Result of the last copy, with the Monday of its target week: the summary is shown only on that week.
   const [copyResult, setCopyResult] = useState(null);
   const [copyDetailsOpen, setCopyDetailsOpen] = useState(false);
+  // MH-10: the slot whose menu is shown or edited (one dialog at a time), and the message after a save.
+  const [viewedSlot, setViewedSlot] = useState(null);
+  const [menuSlot, setMenuSlot] = useState(null);
+  const [menuMessage, setMenuMessage] = useState(null);
   const currentUrl = useRef(`${location.pathname}${location.search}`);
 
   // If a slot was just created, clear the state so that the success message is not shown again on page reload.
@@ -102,14 +89,11 @@ export default function SlotsWeekPage() {
     currentUrl.current = url;
   }, [location.pathname, location.search]);
 
-  // If the requested week is not the same as the current week, update the URL to reflect the current week.
-  useEffect(() => {
-    if (requestedWeek !== from) {
-      const nextParams = new URLSearchParams(searchParams);
-      nextParams.set('week', from);
-      setSearchParams(nextParams, { replace: true });
-    }
-  }, [from, requestedWeek, searchParams, setSearchParams]);
+  // The week in the URL (?week=<Monday>); a missing or wrong value shows the current week. Called after the two
+  // effects above, so the URL correction still runs after them as before.
+  const { weekStart, weekEnd, from, to, isCurrentWeek, showWeek, moveWeek, showCurrentWeek } = useWeekParam();
+  const rangeKey = `${from}:${to}`;
+  const todayDate = toLocalIsoDate(new Date());
 
   // Fetch slots for the current week whenever the range changes.
   useEffect(() => {
@@ -147,20 +131,20 @@ export default function SlotsWeekPage() {
   });
   const hasSlots = days.some((day) => day.slots.length > 0);
 
-  function moveWeek(amount) {
+  function clearWeekState() {
     setSelectedSlotId(null);
     setCopyResult(null);
-    const nextParams = new URLSearchParams(searchParams);
-    nextParams.set('week', toLocalIsoDate(addDays(weekStart, amount)));
-    setSearchParams(nextParams);
+    setMenuMessage(null);
+  }
+
+  function handleMoveWeek(amount) {
+    clearWeekState();
+    moveWeek(amount);
   }
 
   function moveToToday() {
-    setSelectedSlotId(null);
-    setCopyResult(null);
-    const nextParams = new URLSearchParams(searchParams);
-    nextParams.set('week', toLocalIsoDate(currentWeek));
-    setSearchParams(nextParams);
+    clearWeekState();
+    showCurrentWeek();
   }
 
   // After a copy, show the target week: the summary survives the URL change (it is not cleared with createdSlot).
@@ -168,11 +152,27 @@ export default function SlotsWeekPage() {
     setCopyOpen(false);
     setSelectedSlotId(null);
     setCreatedSlot(null);
+    setMenuMessage(null);
     setCopyResult({ week: targetWeek, ...result });
     setCopyDetailsOpen(false);
-    const nextParams = new URLSearchParams(searchParams);
-    nextParams.set('week', targetWeek);
-    setSearchParams(nextParams);
+    showWeek(targetWeek);
+  }
+
+  // MH-10: the server answers with the whole slot; it takes the place of the old one, the card stays open.
+  function editMenu(slot) {
+    setViewedSlot(null);
+    setMenuMessage(null);
+    setMenuSlot(slot);
+  }
+
+  function handleMenuSaved(saved, removed) {
+    setMenuSlot(null);
+    setSlotResult((current) => ({
+      ...current,
+      slots: current.slots.map((slot) => (slot.id === saved.id ? saved : slot)),
+    }));
+    const slotName = `${saved.label}, ${formatDate(saved.date)}, ${formatTimeRange(saved.startTime, saved.endTime)}`;
+    setMenuMessage(`${removed ? 'Menu removed' : 'Menu saved'}: ${slotName}`);
   }
 
   const shownCopyResult = copyResult?.week === from ? copyResult : null;
@@ -183,35 +183,13 @@ export default function SlotsWeekPage() {
       <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 mb-4">
         <h1 className="mb-0">Slots of the week</h1>
         <div className="d-flex flex-wrap align-items-center justify-content-center gap-3">
-          <Button
-            variant="outline-primary"
-            className="mh-week-today flex-shrink-0"
-            onClick={moveToToday}
-            disabled={from === toLocalIsoDate(currentWeek)}
-          >
-            Today
-          </Button>
-          <nav className="mh-week-navigation" aria-label="Week navigation">
-            <Button
-              variant="outline-primary"
-              className="d-flex flex-shrink-0 align-items-center justify-content-center p-2"
-              aria-label="Previous week"
-              onClick={() => moveWeek(-7)}
-            >
-              <ChevronLeft aria-hidden="true" size={20} />
-            </Button>
-            <p className="mh-week-range mb-0 text-center fw-semibold" aria-live="polite">
-              {formatWeekRange(weekStart, weekEnd)}
-            </p>
-            <Button
-              variant="outline-primary"
-              className="d-flex flex-shrink-0 align-items-center justify-content-center p-2"
-              aria-label="Next week"
-              onClick={() => moveWeek(7)}
-            >
-              <ChevronRight aria-hidden="true" size={20} />
-            </Button>
-          </nav>
+          <WeekNavigation
+            weekStart={weekStart}
+            weekEnd={weekEnd}
+            isCurrentWeek={isCurrentWeek}
+            onToday={moveToToday}
+            onMove={handleMoveWeek}
+          />
           <Link to={routes.newSlot} className="btn btn-primary d-inline-flex align-items-center gap-1">  
             <Plus aria-hidden="true" size={18} />
             New slot
@@ -229,6 +207,23 @@ export default function SlotsWeekPage() {
       </div>
       {copyOpen && (
         <CopyWeekDialog weekStart={weekStart} onHide={() => setCopyOpen(false)} onCopied={handleCopied} />
+      )}
+      {viewedSlot && (
+        <MenuViewDialog
+          slot={viewedSlot}
+          canEdit={!viewedSlot.past && viewedSlot.date >= todayDate}
+          onHide={() => setViewedSlot(null)}
+          onEdit={editMenu}
+        />
+      )}
+      {menuSlot && (
+        <MenuEditorDialog slot={menuSlot} onHide={() => setMenuSlot(null)} onSaved={handleMenuSaved} />
+      )}
+
+      {menuMessage && (
+        <Alert variant="success" dismissible role="status" onClose={() => setMenuMessage(null)}>
+          {menuMessage}
+        </Alert>
       )}
 
       {shownCopyResult && (
@@ -320,6 +315,8 @@ export default function SlotsWeekPage() {
                         onSelect={(selected) =>
                           setSelectedSlotId((current) => (current === selected.id ? null : selected.id))
                         }
+                        onViewMenu={setViewedSlot}
+                        onEditMenu={editMenu}
                       />
                     ))}
                   </div>
