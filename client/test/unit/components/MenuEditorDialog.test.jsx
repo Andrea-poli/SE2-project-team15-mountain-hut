@@ -249,6 +249,18 @@ describe('MenuEditorDialog – toolbar', () => {
     expect(preview()).not.toHaveTextContent('*');
   });
 
+  it('Bold on a whole list line, marker included, shows a bold list item', async () => {
+    renderEditor();
+    select('- Fruit');
+
+    await user.click(button('Bold'));
+
+    expect(menuField()).toHaveValue('- **Fruit**');
+    expect(listItems()).toHaveLength(1);
+    expect(within(listItems()[0]).getByText('Fruit').tagName).toBe('STRONG');
+    expect(preview()).not.toHaveTextContent('*');
+  });
+
   it('Bold on two selected items shows a list of two bold items', async () => {
     renderEditor();
     select('- Soup\n- Stew');

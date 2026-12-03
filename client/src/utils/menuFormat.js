@@ -103,10 +103,31 @@ function trailingStars(text) {
   return count;
 }
 
-/** True when `text` is wrapped in this mark (e.g. "**a**" or "***a***" for bold, not "**a**" for italic). */
-function isWrapped(text, size) {
-  const run = Math.min(leadingStars(text), trailingStars(text));
-  return text.length > 2 * run && holdsMark(run, size);
+/**
+ * True when all the text of `text` has this mark (spaces aside), as parseInline reads it: "**a**", "***a***" and
+ * "**a** **b**" for bold; not "**a** b", and not "**a**" for italic.
+ */
+function hasMarkEverywhere(text, size) {
+  const flag = size === 1 ? 'italic' : 'bold';
+  return parseInline(text).every((part) => part[flag] || part.text.trim() === '');
+}
+
+/**
+ * `text` without the pairs of this mark, keeping the other mark: for bold, "***a*** **b** *c*" → "*a* b *c*".
+ * Uses the same pairs as parseInline, so stars that are not a pair ("2 * 3") stay.
+ */
+function stripMark(text, size) {
+  let result = '';
+  let last = 0;
+  for (const match of text.matchAll(INLINE_RE)) {
+    const [whole, both, boldText, italicText] = match;
+    result += text.slice(last, match.index);
+    if (both !== undefined) result += size === 2 ? `*${both}*` : `**${both}**`;
+    else if (boldText !== undefined) result += size === 2 ? boldText : `**${stripMark(boldText, size)}**`;
+    else result += size === 1 ? italicText : `*${stripMark(italicText, size)}*`;
+    last = match.index + whole.length;
+  }
+  return result + text.slice(last);
 }
 
 /**
@@ -154,25 +175,33 @@ function toggleAtCaret(value, caret, mark) {
   return { value: before + mark + mark + after, start: caret + size, end: caret + size };
 }
 
-/** Bold / Italic on a selection inside one line: remove the mark when the text has it, otherwise add it. */
+/**
+ * Bold / Italic on a selection inside one line: remove the mark when the text has it, otherwise add it.
+ * The list marker of the line stays outside the marks, as in toggleOnLines.
+ */
 function toggleOnSelection(value, start, end, mark) {
   const size = mark.length;
+  const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+  const markerEnd = lineStart + markerOf(value.slice(lineStart)).length;
+  const textStart = Math.max(start, markerEnd);
+  if (textStart >= end) return toggleAtCaret(value, markerEnd, mark); // only the marker: as a caret after it
   // The marks go around the text only: spaces selected at the ends stay outside.
-  const raw = value.slice(start, end);
-  const from = start + (raw.length - raw.trimStart().length);
+  const raw = value.slice(textStart, end);
+  const from = textStart + (raw.length - raw.trimStart().length);
   const to = end - (raw.length - raw.trimEnd().length);
-  if (from >= to) return toggleAtCaret(value, start, mark);
+  if (from >= to) return toggleAtCaret(value, textStart, mark);
   const selected = value.slice(from, to);
   const before = value.slice(0, from);
   const after = value.slice(to);
-  if (isWrapped(selected, size)) {
-    const inner = selected.slice(size, -size);
+  const inner = stripMark(selected, size);
+  if (hasMarkEverywhere(selected, size)) {
     return { value: before + inner + after, start: from, end: from + inner.length };
   }
   if (holdsMark(Math.min(trailingStars(before), leadingStars(after)), size)) {
     return { value: before.slice(0, -size) + selected + after.slice(size), start: from - size, end: to - size };
   }
-  return { value: before + mark + selected + mark + after, start: from, end: to + 2 * size };
+  // Pairs of the same mark inside the selection go away, so the new pair does not nest with them.
+  return { value: before + mark + inner + mark + after, start: from, end: from + inner.length + 2 * size };
 }
 
 /** Start of the line holding `index`, and end of the line holding `end` (a selection ending on "\n" stops before). */
@@ -196,21 +225,21 @@ function toggleOnLines(value, start, end, mark) {
     .map((text) => {
       let from = Math.max(start - offset, 0);
       let to = Math.min(end - offset, text.length);
-      if (from === 0) from = markerOf(text).length;
+      from = Math.max(from, markerOf(text).length); // the list marker stays outside the marks
       while (from < to && /\s/.test(text[from])) from += 1;
       while (to > from && /\s/.test(text[to - 1])) to -= 1;
       offset += text.length + 1;
-      return { text, from, to, wrapped: from < to && isWrapped(text.slice(from, to), size) };
+      return { text, from, to, wrapped: from < to && hasMarkEverywhere(text.slice(from, to), size) };
     });
   const selected = lines.filter((line) => line.from < line.to);
   const unwrap = selected.length > 0 && selected.every((line) => line.wrapped);
   const changed = lines
     .map(({ text, from, to, wrapped }) => {
       if (from >= to) return text;
-      const part = text.slice(from, to);
-      if (unwrap) return text.slice(0, from) + part.slice(size, -size) + text.slice(to);
+      const inner = stripMark(text.slice(from, to), size);
+      if (unwrap) return text.slice(0, from) + inner + text.slice(to);
       if (wrapped) return text;
-      return text.slice(0, from) + mark + part + mark + text.slice(to);
+      return text.slice(0, from) + mark + inner + mark + text.slice(to);
     })
     .join('\n');
   const delta = changed.length - (lineEnd - lineStart);
@@ -222,8 +251,9 @@ function toggleOnLines(value, start, end, mark) {
  * - nothing selected: inserts a pair of marks with the caret between them; pressed again just before the closing
  *   mark of the same type, it only moves the caret after it (so typing goes on outside); on an empty pair it
  *   removes the pair;
- * - a selection in one line: adds the marks around it, or removes them when the text has them (italic on bold text
- *   adds italic: "***x***");
+ * - a selection in one line: adds the marks around it, or removes them when all its text has them (italic on bold
+ *   text adds italic: "***x***"), after the list marker; when adding, pairs of the same mark inside the selection
+ *   are removed first ("**Apple** pie" → "**Apple pie**");
  * - a selection over several lines: the same on each line, after the list marker.
  * @returns {{ value: string, start: number, end: number }} the new text and the new selection
  */

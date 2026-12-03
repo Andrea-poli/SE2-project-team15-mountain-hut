@@ -6,7 +6,8 @@
 //  above becomes an item, CRLF, null / undefined / '' give no blocks.
 //  wrapSelection: adds the marks (the selection then includes them, so pressing again removes them), removes them
 //  (inside or just outside the selection), empty selection; Bold and Italic combine; with nothing selected, right
-//  before the closing marks the caret goes past them; on several lines each line gets its marks, after the item marker.
+//  before the closing marks the caret goes past them; on several lines each line gets its marks, after the item marker;
+//  on one list line the marker also stays outside the marks (a selection of only the marker works like a caret).
 //  prefixLines: item / sub-item on one or several lines, the other marker switched, the same marker removed (toggle);
 //  a sub-item needs an item above, so with none the first line becomes an item; no selection = current line, with
 //  the caret kept on the same character; with a selection the whole lines stay selected; a first empty line.
@@ -213,6 +214,105 @@ describe('wrapSelection', () => {
 
   it('on several lines, the first line gets the marks only around its selected part', () => {
     expect(wrapSelection('- Soup\n- Stew', 4, 13, '**').value).toBe('- So**up**\n- **Stew**');
+  });
+
+  it('Bold and Italic on a whole list line keep the marker outside the marks, and toggle back', () => {
+    const bolded = wrapSelection('- Fruit', 0, 7, '**');
+    expect(bolded.value).toBe('- **Fruit**');
+    expect(selectedText(bolded)).toBe('**Fruit**');
+    const boldItalic = wrapAgain(bolded, '*');
+    expect(boldItalic.value).toBe('- ***Fruit***');
+    const italicOnly = wrapAgain(boldItalic, '**');
+    expect(italicOnly.value).toBe('- *Fruit*');
+    expect(wrapAgain(italicOnly, '*').value).toBe('- Fruit');
+  });
+
+  it('Italic on a whole sub-item line keeps the sub-item marker outside the marks', () => {
+    expect(wrapSelection('  - Apple', 0, 9, '*').value).toBe('  - *Apple*');
+  });
+
+  it('Bold on a whole list line that is not the first line keeps its marker outside the marks', () => {
+    expect(wrapSelection('Soup\n- Fruit', 5, 12, '**').value).toBe('Soup\n- **Fruit**');
+  });
+
+  it('a selection starting inside the list marker starts after it', () => {
+    expect(wrapSelection('- Fruit', 1, 7, '**').value).toBe('- **Fruit**');
+    expect(wrapSelection('  - Apple', 2, 9, '*').value).toBe('  - *Apple*');
+  });
+
+  it('a selection of only the list marker works like a caret after it', () => {
+    expect(wrapSelection('- Fruit', 0, 2, '**')).toEqual({ value: '- ****Fruit', start: 4, end: 4 });
+  });
+
+  it('on several lines, a selection starting inside the marker of the first line starts after it', () => {
+    expect(wrapSelection('- Soup\n- Stew', 1, 13, '**').value).toBe('- **Soup**\n- **Stew**');
+  });
+
+  /** The whole text as parseMenu reads it: no "*" may be left visible. */
+  const shownText = (text) => {
+    const blocks = parseMenu(text);
+    const parts = blocks.flatMap((block) =>
+      block.type === 'list' ? block.items.flatMap((item) => [item.content, ...item.subItems]) : block.lines,
+    );
+    for (const line of parts) for (const part of line) expect(part.text).not.toContain('*');
+    return blocks;
+  };
+
+  it.each([
+    ['**Apple** pie', '**', '**Apple pie**'],
+    ['Apple **pie** tart', '**', '**Apple pie tart**'],
+    ['*Apple* pie', '*', '*Apple pie*'],
+    ['Apple *pie*', '*', '*Apple pie*'],
+    ['- **Apple** pie', '**', '- **Apple pie**'],
+  ])('adding the mark to %j removes the same mark inside the selection first (%s)', (text, mark, expected) => {
+    const result = wrapSelection(text, 0, text.length, mark);
+    expect(result.value).toBe(expected);
+    expect(selectedText(result)).toBe(expected.replace(/^- /, ''));
+    const flag = mark === '**' ? 'bold' : 'italic';
+    const [block] = shownText(result.value);
+    const line = block.type === 'list' ? block.items[0].content : block.lines[0];
+    expect(line.every((part) => part[flag])).toBe(true);
+    expect(wrapAgain(result, mark).value).toBe(text.replaceAll(mark === '**' ? '**' : '*', ''));
+  });
+
+  it('on several lines, adding the mark removes the same mark inside each line first', () => {
+    const result = wrapSelection('**Apple** pie\n- Fruit', 0, 21, '**');
+    expect(result.value).toBe('**Apple pie**\n- **Fruit**');
+    expect(shownText(result.value)).toEqual([
+      { type: 'paragraph', lines: [[bold('Apple pie')]] },
+      { type: 'list', items: [{ content: [bold('Fruit')], subItems: [] }] },
+    ]);
+  });
+
+  it('Bold on partly bold and italic text keeps the italic: "***Apple*** pie" → "***Apple* pie**"', () => {
+    const result = wrapSelection('***Apple*** pie', 0, 15, '**');
+    expect(result.value).toBe('***Apple* pie**');
+    expect(shownText(result.value)).toEqual([{ type: 'paragraph', lines: [[both('Apple'), bold(' pie')]] }]);
+  });
+
+  it('Italic on partly bold and italic text keeps the bold: "***Apple*** pie" → "***Apple** pie*"', () => {
+    const result = wrapSelection('***Apple*** pie', 0, 15, '*');
+    expect(result.value).toBe('***Apple** pie*');
+    expect(shownText(result.value)).toEqual([{ type: 'paragraph', lines: [[both('Apple'), italic(' pie')]] }]);
+  });
+
+  it('when all the selected text already has the mark, in separate pairs, the mark is removed', () => {
+    expect(wrapSelection('**Apple** **pie**', 0, 17, '**')).toEqual({ value: 'Apple pie', start: 0, end: 9 });
+    expect(wrapSelection('**Apple**\n**pie**', 0, 17, '**').value).toBe('Apple\npie');
+  });
+
+  it('Italic on partly bold text still adds italic around it: "**Apple** pie" → "***Apple** pie*"', () => {
+    const result = wrapSelection('**Apple** pie', 0, 13, '*');
+    expect(result.value).toBe('***Apple** pie*');
+    expect(shownText(result.value)).toEqual([{ type: 'paragraph', lines: [[both('Apple'), italic(' pie')]] }]);
+  });
+
+  it('removing bold inside italic text keeps the italic: "*a **b** c* d" + Bold', () => {
+    expect(wrapSelection('*a **b** c* d', 0, 13, '**').value).toBe('***a b c* d**');
+  });
+
+  it('stars that are not a pair stay as they are: "2 * 3 * 4" + Bold', () => {
+    expect(wrapSelection('2 * 3 * 4', 0, 9, '**').value).toBe('**2 * 3 * 4**');
   });
 
   it('on several lines, spaces at the ends of each line stay outside the marks', () => {
