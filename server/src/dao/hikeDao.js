@@ -1,14 +1,18 @@
-// Hikes registered by hikers (MH-20, MH-21, MH-22): SQL only, no business rules (planning 4.4). Results are camelCase.
+// Hikes registered by hikers (MH-20 to MH-24), their party members and overdue notifications: SQL only, no business
+// rules (planning 4.4). Results are camelCase.
 // departureAt and expectedReturnAt are hut-local 'YYYY-MM-DDTHH:MM' (contract), so they compare as text.
 // completedAt and createdAt are ISO strings of now() (clock.js). The `state` of a hike (planned, inProgress,
 // completed) depends on the clock and is computed by the service, not here.
 //
 // Every function returns hikes in the same shape:
-//   { id, hikerId, destination, route, passagePoints, departureAt, expectedReturnAt, completedAt, createdAt }
-// findActive adds the hiker: { id, firstName, lastName, email, phone, notes, emergencyContact }.
+//   { id, hikerId, destination, route, passagePoints, departureAt, expectedReturnAt, partySize, completedAt,
+//     createdAt }
+// partySize is null when the hiker did not give it (MH-23). findActive adds the hiker
+// ({ id, firstName, lastName, email, phone, notes, emergencyContact }) and lastEmailedLevel (MH-24).
+// Party members: { firstName, lastName, phone }, each null when not given (findPartyMembers).
 
 const HIKE_COLUMNS = `h.id, h.hiker_id, h.destination, h.route, h.passage_points, h.departure_at,
-  h.expected_return_at, h.completed_at, h.created_at`;
+  h.expected_return_at, h.party_size, h.completed_at, h.created_at`;
 
 function hikeFromRow(row) {
   if (!row) return null;
@@ -20,6 +24,7 @@ function hikeFromRow(row) {
     passagePoints: row.passage_points,
     departureAt: row.departure_at,
     expectedReturnAt: row.expected_return_at,
+    partySize: row.party_size,
     completedAt: row.completed_at,
     createdAt: row.created_at,
   };
@@ -31,19 +36,53 @@ export async function findById(db, id) {
 }
 
 /**
- * Saves a new hike and returns it like findById. The texts are saved as given: trimming, empty passage points
- * as null and the length limits belong to the service (empty texts are refused by the schema).
+ * Saves a new hike with its party members and returns it like findById (without the members: findPartyMembers).
+ * The texts are saved as given: trimming, empty passage points as null and the length limits belong to the service
+ * (empty texts are refused by the schema). Call it inside a transaction (withTransaction, transaction.js) when
+ * there are party members: the hike and its members are saved together or not at all.
  * @param {{ hikerId: number, destination: string, route: string, passagePoints?: string | null,
- *           departureAt: string, expectedReturnAt: string, createdAt: string }} hike
+ *           departureAt: string, expectedReturnAt: string, partySize?: number | null, createdAt: string,
+ *           partyMembers?: { firstName?: string | null, lastName?: string | null, phone?: string | null }[] }} hike
  */
 export async function create(db, { hikerId, destination, route, passagePoints = null, departureAt, expectedReturnAt,
-  createdAt }) {
+  partySize = null, createdAt, partyMembers = [] }) {
   const { lastID } = await db.run(
-    `INSERT INTO hikes (hiker_id, destination, route, passage_points, departure_at, expected_return_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [hikerId, destination, route, passagePoints, departureAt, expectedReturnAt, createdAt],
+    `INSERT INTO hikes (hiker_id, destination, route, passage_points, departure_at, expected_return_at, party_size,
+       created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [hikerId, destination, route, passagePoints, departureAt, expectedReturnAt, partySize, createdAt],
   );
+  await savePartyMembers(db, lastID, partyMembers);
   return findById(db, lastID);
+}
+
+/**
+ * Saves the party members of a hike (MH-23), in the order of the list. A value not given is saved as null; the
+ * service checks the values first: a member with no value at all, or an empty text, makes SQLite throw
+ * 'CHECK constraint failed'. Call it inside the transaction that saves the hike.
+ * @param {{ firstName?: string | null, lastName?: string | null, phone?: string | null }[]} members  may be empty
+ */
+export async function savePartyMembers(db, hikeId, members) {
+  for (const { firstName = null, lastName = null, phone = null } of members) {
+    await db.run('INSERT INTO hike_party_members (hike_id, first_name, last_name, phone) VALUES (?, ?, ?, ?)', [
+      hikeId,
+      firstName,
+      lastName,
+      phone,
+    ]);
+  }
+}
+
+/**
+ * The party members of a hike, in the order they were entered; [] when none (or an unknown hike).
+ * @returns {Promise<{ firstName: string | null, lastName: string | null, phone: string | null }[]>}
+ */
+export async function findPartyMembers(db, hikeId) {
+  const rows = await db.all(
+    'SELECT first_name, last_name, phone FROM hike_party_members WHERE hike_id = ? ORDER BY id',
+    [hikeId],
+  );
+  return rows.map((row) => ({ firstName: row.first_name, lastName: row.last_name, phone: row.phone }));
 }
 
 /**
@@ -66,10 +105,13 @@ export async function findByHiker(db, hikerId) {
 /**
  * The hikes started at `nowLocal` (hut-local 'YYYY-MM-DDTHH:MM', departure included) and not completed, also
  * after their expected return (MH-21), with the hiker's details. Earliest expected return first.
+ * lastEmailedLevel is the highest level in overdue_alerts (MH-24), null when none: the levels missed during a downtime
+ * are lower than the one emailed with them (PO #52), so it is always the last level emailed to the warden.
  */
 export async function findActive(db, nowLocal) {
   const rows = await db.all(
-    `SELECT ${HIKE_COLUMNS}, u.first_name, u.last_name, u.email, u.phone, u.notes, u.emergency_contact
+    `SELECT ${HIKE_COLUMNS}, u.first_name, u.last_name, u.email, u.phone, u.notes, u.emergency_contact,
+       (SELECT MAX(a.level) FROM overdue_alerts a WHERE a.hike_id = h.id) AS last_emailed_level
      FROM hikes h JOIN users u ON u.id = h.hiker_id
      WHERE h.completed_at IS NULL AND h.departure_at <= ?
      ORDER BY h.expected_return_at, h.departure_at, h.id`,
@@ -86,6 +128,7 @@ export async function findActive(db, nowLocal) {
       notes: row.notes,
       emergencyContact: row.emergency_contact,
     },
+    lastEmailedLevel: row.last_emailed_level,
   }));
 }
 
@@ -98,5 +141,20 @@ export async function complete(db, id, completedAt) {
     completedAt,
     id,
   ]);
+  return changes > 0;
+}
+
+/**
+ * Records that the overdue `level` (hours after the expected return, 2 to 6) of a hike was handled at `recordedAt`
+ * (MH-24): emailed to the warden, or missed during a downtime of the server and recorded without email (PO issue
+ * #52). True only the first time for that hike and level: a second call gives false and keeps the first recordedAt.
+ * A level out of 2–6 makes SQLite throw 'CHECK constraint failed', an unknown hike 'FOREIGN KEY constraint failed'.
+ * Which levels are due and which one is emailed is decided by the service.
+ */
+export async function recordOverdueAlert(db, hikeId, level, recordedAt) {
+  const { changes } = await db.run(
+    'INSERT INTO overdue_alerts (hike_id, level, recorded_at) VALUES (?, ?, ?) ON CONFLICT (hike_id, level) DO NOTHING',
+    [hikeId, level, recordedAt],
+  );
   return changes > 0;
 }

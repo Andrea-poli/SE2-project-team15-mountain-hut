@@ -496,6 +496,7 @@ describe('hike DAO', () => {
       passagePoints: 'Lago Chiaretto',
       departureAt: '2026-11-28T08:30',
       expectedReturnAt: '2026-11-28T16:00',
+      partySize: null,
       completedAt: null,
       createdAt: CREATED_AT,
     });
@@ -550,6 +551,7 @@ describe('hike DAO', () => {
         notes: 'Guide',
         emergencyContact: 'Maria Verdi',
       },
+      lastEmailedLevel: null,
     });
   });
 
@@ -561,5 +563,95 @@ describe('hike DAO', () => {
     await expect(hikeDao.complete(db, id, '2026-11-28T17:00:00.000Z')).resolves.toBe(false);
     await expect(hikeDao.complete(db, -1, '2026-11-28T17:00:00.000Z')).resolves.toBe(false);
     await expect(hikeDao.findById(db, id)).resolves.toMatchObject({ completedAt: '2026-11-28T15:00:00.000Z' });
+  });
+
+  it('create saves the party size and members; findPartyMembers gives them in order, null if missing', async () => {
+    const hikerId = await insertUser(db, { email: 'hike-party@example.com' });
+    const partyMembers = [
+      { firstName: 'Paolo', lastName: 'Russo', phone: '+39 333 1234567' },
+      { lastName: 'Bianchi' }, // partial details (PO #58)
+      { firstName: 'Anna', phone: null },
+    ];
+
+    const created = await hike(hikerId, '2026-11-28T08:30', '2026-11-28T16:00', { partySize: 4, partyMembers });
+
+    expect(created).toMatchObject({ partySize: 4 });
+    expect(created).not.toHaveProperty('partyMembers');
+    await expect(hikeDao.findById(db, created.id)).resolves.toEqual(created);
+    await expect(hikeDao.findPartyMembers(db, created.id)).resolves.toEqual([
+      { firstName: 'Paolo', lastName: 'Russo', phone: '+39 333 1234567' },
+      { firstName: null, lastName: 'Bianchi', phone: null },
+      { firstName: 'Anna', lastName: null, phone: null },
+    ]);
+
+    // Not given: no party size, no members; members saved in turns stay with their own hike.
+    const alone = await hike(hikerId, '2026-11-29T08:30', '2026-11-29T16:00');
+    expect(alone.partySize).toBeNull();
+    await expect(hikeDao.findPartyMembers(db, alone.id)).resolves.toEqual([]);
+    await hikeDao.savePartyMembers(db, alone.id, [{ firstName: 'Giulia' }]);
+    await hikeDao.savePartyMembers(db, created.id, [{ phone: '+39 340 7654321' }]);
+    await hikeDao.savePartyMembers(db, created.id, []);
+    await expect(hikeDao.findPartyMembers(db, alone.id)).resolves.toEqual([
+      { firstName: 'Giulia', lastName: null, phone: null },
+    ]);
+    expect((await hikeDao.findPartyMembers(db, created.id)).map(({ phone }) => phone)).toEqual([
+      '+39 333 1234567',
+      null,
+      null,
+      '+39 340 7654321',
+    ]);
+    await expect(hikeDao.findPartyMembers(db, -1)).resolves.toEqual([]);
+  });
+
+  it('inside a transaction, a refused party member leaves neither the hike nor its members', async () => {
+    const hikerId = await insertUser(db, { email: 'hike-party-rollback@example.com' });
+
+    await expect(
+      withTransaction(db, () =>
+        // The service checks the members first; here the CHECK of the table is the last safety net.
+        hike(hikerId, '2026-11-28T08:30', '2026-11-28T16:00', {
+          partySize: 3,
+          partyMembers: [{ firstName: 'Paolo' }, { firstName: '  ' }],
+        }),
+      ),
+    ).rejects.toThrow(/CHECK constraint failed/);
+
+    await expect(hikeDao.findByHiker(db, hikerId)).resolves.toEqual([]);
+    await expect(db.get('SELECT COUNT(*) AS count FROM hike_party_members')).resolves.toEqual({ count: 0 });
+  });
+
+  it('recordOverdueAlert records each level once; findActive gives the highest level notified or null', async () => {
+    const hikerId = await insertUser(db, { email: 'hike-alerts@example.com' });
+    const late = await hike(hikerId, '2026-11-28T06:00', '2026-11-28T07:00');
+    const lateToo = await hike(hikerId, '2026-11-28T05:00', '2026-11-28T07:30');
+    const onTime = await hike(hikerId, '2026-11-28T08:00', '2026-11-28T16:00');
+
+    await expect(hikeDao.recordOverdueAlert(db, late.id, 2, '2026-11-28T09:00:00.000Z')).resolves.toBe(true);
+    // After a downtime only the current level (4) is emailed and the missed one (3) is recorded too (PO #52).
+    await expect(hikeDao.recordOverdueAlert(db, late.id, 3, '2026-11-28T11:00:00.000Z')).resolves.toBe(true);
+    await expect(hikeDao.recordOverdueAlert(db, late.id, 4, '2026-11-28T11:00:00.000Z')).resolves.toBe(true);
+    await expect(hikeDao.recordOverdueAlert(db, late.id, 2, '2026-11-28T11:00:00.000Z')).resolves.toBe(false);
+    await expect(hikeDao.recordOverdueAlert(db, lateToo.id, 2, '2026-11-28T09:30:00.000Z')).resolves.toBe(true);
+
+    const active = await hikeDao.findActive(db, '2026-11-28T11:00');
+
+    expect(active.map(({ id, lastEmailedLevel }) => [id, lastEmailedLevel])).toEqual([
+      [late.id, 4],
+      [lateToo.id, 2],
+      [onTime.id, null],
+    ]);
+    await expect(
+      db.all('SELECT level, recorded_at FROM overdue_alerts WHERE hike_id = ? ORDER BY level', [late.id]),
+    ).resolves.toEqual([
+      { level: 2, recorded_at: '2026-11-28T09:00:00.000Z' }, // the second call kept the first time
+      { level: 3, recorded_at: '2026-11-28T11:00:00.000Z' },
+      { level: 4, recorded_at: '2026-11-28T11:00:00.000Z' },
+    ]);
+    await expect(hikeDao.recordOverdueAlert(db, late.id, 7, '2026-11-28T14:00:00.000Z')).rejects.toThrow(
+      /CHECK constraint failed/,
+    );
+    await expect(hikeDao.recordOverdueAlert(db, -1, 2, '2026-11-28T11:00:00.000Z')).rejects.toThrow(
+      /FOREIGN KEY constraint failed/,
+    );
   });
 });
