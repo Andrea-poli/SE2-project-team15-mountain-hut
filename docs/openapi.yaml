@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mountain Hut API
-  version: 0.3.4
+  version: 0.4.0
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -102,8 +102,64 @@ info:
       with `cancelled: true`, computed by the server: a client never compares
       `completedAt` (UTC) with `departureAt` (hut local time) to find it out.
       An **active** hike (MH-21) is one `inProgress`, also after its
-      expected return: alerts for overdue hikers are MH-24, a later story.
-      Party members are MH-23, a later story too.
+      expected return.
+    * **Party of a hike (MH-23)** - when registering a hike the hiker may give
+      the party size (the hiker included, as for bookings) and what they know
+      about the other members: first name, last name and mobile number, each
+      optional, but at least one per member (PO issue #58: partial details,
+      not all members). Both are optional: a hike without a party size has no
+      members either. The party is given only when registering (team choice,
+      no PO answer yet).
+    * **Overdue hikers (MH-24)** - an active hike is **overdue** from 2 hours
+      after its expected return, that minute included. `hoursLate` is the
+      number of whole hours since the expected return; the notification
+      `level` is `hoursLate`, at most 6. Every minute the server emails the
+      warden (the email of every warden account, team choice, no PO answer
+      yet) about each overdue hike whose level was not notified yet: one email
+      at 2, 3, 4, 5 and 6 hours late, nothing after 6 hours or after the safe
+      arrival. After a downtime of the server only the current level is
+      emailed; the levels missed meanwhile are recorded without an email (PO
+      issue #52). The current level is recorded only after its email was
+      sent: if sending fails nothing is recorded, the error is logged and the
+      email is tried again the next minute, so `lastEmailedLevel` is always a
+      level really emailed. Every staff page shows a popup for
+      the overdue hikes (`GET /api/staff/hikes/overdue`, checked every minute
+      by the client); dismissing it hides it until the next level (client).
+      A cancelled hike never becomes active, so it is never overdue.
+    * **Occupancy (MH-12)** - every slot and every table of the staff answers
+      (`Slot`) has `bookedSeats` (seats of the confirmed bookings, cancelled
+      ones excluded) and `freeSeats` (seats minus booked), past slots too. A
+      slot or table is **almost full** when 80% or more of its seats are booked
+      and **full** when no seat is free: the client decides it from the two
+      numbers (team choice, planning section 7).
+    * **Reservations of a slot (MH-13)** - the staff see the confirmed
+      bookings of a slot with their hiker, seats per table and requirements
+      (`GET /api/staff/slots/{id}/bookings`), change a reservation
+      (`PATCH /api/staff/bookings/{id}`: slot, party size, requirements) and
+      move people across the tables (`PUT /api/staff/slots/{id}/seating`),
+      only until the slot starts (PO issue #60: no late change, so a started
+      slot is read only). A changed booking is seated again as a new one (PO
+      issue #48); seats and tables are never added (PO issue #60). Every
+      change is emailed to the hiker (PO issue #60), except temporary hikers,
+      who have no email. No staff endpoint deletes a booking: only the warden
+      does (MH-15, PO issue #60).
+
+    Version 0.4.0 (Sprint 4, U1) adds MH-12 (occupancy in every `Slot` and
+    `SlotTable`), MH-13 (the reservations of a slot, the staff change of a
+    reservation and the seating plan, under `/api/staff`), MH-23 (the party
+    of a hike in `NewHike`, `Hike` and the active hikes), MH-24 (`overdue` in
+    the active hikes and `GET /api/staff/hikes/overdue`) and issue #123 (an
+    optional `menu` in `POST /api/slots`, from the stakeholders). PO answers
+    applied: a changed booking is seated again as a new one (issue #48);
+    after a downtime only the current overdue level is emailed (issue #52);
+    partial party details (issue #58); the staff change the slot, party size
+    and requirements until the slot starts, never adding seats or tables,
+    every change is emailed and only the warden deletes (issue #60). Team
+    choices with no PO answer yet: the party size includes the hiker and the
+    party is given only when registering; every staff page shows the popup
+    and the email goes to the warden accounts; occupancy per table and also
+    for past slots; the seating plan cannot be changed once the slot has
+    started, like the reservations (issue #60).
 
     Version 0.3.4 (MH-07, PO #35) makes `PublicSlot.bookingState`,
     `Meal.bookingState` and `checkAvailability` follow the booking rule of
@@ -176,8 +232,9 @@ tags:
     description: Hikes registered by hikers (MH-20, MH-22), hikers only
   - name: staff
     description: >
-      Staff-only work on hikers: bookings entered for hikers (MH-07), active
-      hikes (MH-21)
+      Staff-only work on hikers: bookings entered for hikers (MH-07), the
+      reservations and seating of a slot (MH-13), active hikes (MH-21) and
+      overdue hikers (MH-24)
   - name: test-utils
     description: Only available when NODE_ENV is test/e2e
 
@@ -1030,7 +1087,9 @@ paths:
         table layouts; staff may reuse a previous slot's table configuration,
         and there is no single fixed table set. No slot detail endpoint exists for
         the moment: the tables are read from this list. Each slot has its
-        `menu` (MH-10), `null` when it has none.
+        `menu` (MH-10), `null` when it has none, and its occupancy (MH-12):
+        `bookedSeats` and `freeSeats` for the slot and for each table, past
+        slots included (see the "Occupancy" convention).
       operationId: listSlots
       security:
         - sessionCookie: []
@@ -1097,7 +1156,11 @@ paths:
         existing slot of the same day (adjacent turns are allowed:
         end == next start). Each slot has its own table configuration and may
         reuse a previous slot's configuration. A slot has at least one table;
-        table names are unique within the slot.
+        table names are unique within the slot. The menu can be given already
+        here (issue #123, optional): the same rules as
+        `PUT /api/slots/{id}/menu`, so it is trimmed and an empty text or
+        `null` means no menu. Without it the slot is created with
+        `menu: null`, and the menu can be added later.
       operationId: createSlot
       security:
         - sessionCookie: []
@@ -1116,9 +1179,10 @@ paths:
                 - { name: T1, seats: 4 }
                 - { name: T2, seats: 4 }
                 - { name: T3, seats: 6 }
+              menu: "**Polenta** with mushrooms\n- Soup of the day"
       responses:
         '201':
-          description: Slot created with its tables
+          description: Slot created with its tables (no bookings yet, so every seat is free)
           content:
             application/json:
               schema:
@@ -1128,7 +1192,8 @@ paths:
             Invalid body: missing or invalid calendar date, malformed
             date/times, end not after start, slot not starting in the future,
             missing or empty label, no tables, duplicated table names,
-            seats < 1.
+            seats < 1, a `menu` that is not a text or `null`, or a menu longer
+            than 2000 characters after trimming.
           content:
             application/json:
               schema:
@@ -1136,6 +1201,8 @@ paths:
               examples:
                 endBeforeStart:
                   value: { error: 'endTime must be after startTime' }
+                menuTooLong:
+                  value: { error: 'The menu cannot exceed 2000 characters' }
                 duplicatedNames:
                   value: { error: 'Table names must be unique within the slot' }
                 noTables:
@@ -1575,15 +1642,272 @@ paths:
                 email:
                   value: { error: 'Email already in use' }
 
+  /api/staff/bookings/{id}:
+    patch:
+      tags: [staff]
+      summary: Change a reservation (MH-13, staff)
+      description: >
+        Employee and warden only; hikers receive 403. The staff version of the
+        MH-06 change (`PATCH /api/bookings/{id}`), for the booking of any
+        hiker, temporary hikers too: the same body (any of `slotId`,
+        `partySize` and `requirements`; what is not sent stays as it is) and
+        the same rules, except the 48-hour window. The staff can change a
+        booking until its slot starts, and the new slot, if any, must exist,
+        be open and not have started either (PO issue #60: the time slot can
+        be changed, no late change). One booking per hiker per slot. The
+        change is a new booking in that slot (PO issue #48): the booking's own
+        seats are released and the tables are assigned again with the
+        allocation rule, never adding seats or tables (PO issue #60); if the
+        party does not fit the answer is 409 and the booking stays exactly as
+        it was (one transaction). `requirements`, when sent, replaces the whole
+        list. After the commit the hiker gets the "booking changed" email of
+        MH-06 (PO issue #60: every change is emailed); a temporary hiker has no
+        email, so none is sent. No staff endpoint deletes a booking: only the
+        warden does (MH-15, PO issue #60).
+      operationId: changeStaffBooking
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingChange'
+            example:
+              slotId: 4
+              partySize: 5
+      responses:
+        '200':
+          description: The changed booking, with its hiker
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffSlotBooking'
+        '400':
+          description: >
+            Invalid id or body (nothing to change, invalid values or
+            requirements), booking cancelled, its slot already started, or the
+            new slot closed or already started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                badId:
+                  value: { error: 'id must be a positive integer' }
+                nothing:
+                  value: { error: 'Nothing to change' }
+                cancelled:
+                  value: { error: 'A cancelled booking cannot be changed' }
+                started:
+                  value: { error: 'Bookings can be changed only until the slot starts' }
+                newSlotClosed:
+                  value: { error: 'This slot is closed' }
+                newSlotStarted:
+                  value: { error: 'This slot has already started' }
+        '401':
+          description: Not logged in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Logged in but not staff (hiker)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'Staff only'
+        '404':
+          description: Unknown booking, or unknown new slot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                booking:
+                  value: { error: 'Booking not found' }
+                slot:
+                  value: { error: 'Slot not found' }
+        '409':
+          description: >
+            The party does not fit in the free seats of the (new) slot, without
+            counting this booking's own seats, or the hiker already has another
+            booking for the new slot. The booking is unchanged.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                notAvailable:
+                  value: { error: 'Not enough seats available for this party' }
+                alreadyBooked:
+                  value: { error: 'This hiker already has a booking for this slot' }
+
+  /api/staff/slots/{id}/bookings:
+    get:
+      tags: [staff]
+      summary: A slot with its reservations (MH-13)
+      description: >
+        Employee and warden only; hikers receive 403. For the staff slot page
+        (mockup UI-2): the slot with its occupancy (MH-12) and tables, and its
+        confirmed bookings, each with the hiker (name, phone, temporary), the
+        party size, the seats per table and the requirements. Started and past
+        slots too, read only (`slot.past` is true and the changes are refused).
+      operationId: listSlotBookings
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The slot and its confirmed bookings (possibly none)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlotBookings'
+        '400':
+          description: The slot id is not a positive integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'id must be a positive integer'
+        '401':
+          description: Not logged in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Logged in but not staff (hiker)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'Staff only'
+        '404':
+          description: Unknown slot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'Slot not found'
+
+  /api/staff/slots/{id}/seating:
+    put:
+      tags: [staff]
+      summary: Save the seating plan of a slot (MH-13, Edit seating)
+      description: >
+        Employee and warden only; hikers receive 403. Replaces the seats per
+        table of every confirmed booking of the slot with the ones sent, to
+        move people across the tables (mockup UI-3). The staff decide where
+        people sit: the allocation rule is not applied. Checked in this order,
+        and nothing changes when a check fails: the slot exists (404) and has
+        not started (400: no late change, PO issue #60); the body is valid,
+        each booking once (400); the bookings sent are exactly the confirmed
+        bookings of the slot now, with the same party sizes and the same seats
+        per table as their `loadedTables`, otherwise they changed since the
+        page was loaded, also by another staff member saving the seating of the
+        same slot (409: reload the page); every table
+        belongs to the slot (400); the seats of each booking add up to its
+        party size (400: everybody seated); no table gets more people than its
+        seats (400: no extra seats or tables, PO issue #60). The seats are
+        saved in one transaction. After the commit each hiker whose seats
+        changed gets the "booking changed" email with the new seats (PO issue
+        #60); temporary hikers have no email, and a booking whose seats stay
+        the same gets none.
+      operationId: saveSlotSeating
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Seating'
+      responses:
+        '200':
+          description: The slot and its bookings after saving, as `GET /api/staff/slots/{id}/bookings`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlotBookings'
+        '400':
+          description: >
+            Invalid id or body, slot already started, a table that is not of
+            this slot, a booking not fully seated, or a table over its seats.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                badId:
+                  value: { error: 'id must be a positive integer' }
+                started:
+                  value: { error: 'This slot has already started' }
+                badBody:
+                  value: { error: 'Give each booking of the slot once, with its party size and tables' }
+                otherTable:
+                  value: { error: 'Table 99 is not a table of this slot' }
+                notSeated:
+                  value: { error: 'Booking 100: 4 people seated out of 5' }
+                overCapacity:
+                  value: { error: 'Table T2 has 4 seats, not 5' }
+        '401':
+          description: Not logged in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Logged in but not staff (hiker)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'Staff only'
+        '404':
+          description: Unknown slot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'Slot not found'
+        '409':
+          description: >
+            The bookings sent are not the confirmed bookings of the slot now:
+            since the page was loaded one was added, cancelled, moved to
+            another slot, changed (also only its requirements: it was seated
+            again, PO issue #48) or seated differently by another staff member.
+            Nothing changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'The bookings of this slot changed: reload the page'
+
   /api/hikes:
     get:
       tags: [hikes]
       summary: The logged-in hiker's own hikes (MH-20)
       description: >
         Hikers only; staff receive 403 (they have no hikes of their own). Every
-        hike of the logged-in hiker, each with its `state`, for the "My hikes"
-        page: first the planned and in-progress ones (soonest departure first),
-        then the completed ones (most recent departure first).
+        hike of the logged-in hiker, each with its `state` and its party
+        (MH-23), for the "My hikes" page: first the planned and in-progress
+        ones (soonest departure first), then the completed ones (most recent
+        departure first).
       operationId: listMyHikes
       security:
         - sessionCookie: []
@@ -1625,7 +1949,11 @@ paths:
         completed answers 409, the latest one is refused. Completed and
         cancelled hikes do not count, and touching hikes (one back at 12:00,
         the next leaving at 12:00) do not overlap. No booking at the hut is
-        needed.
+        needed. The party is optional (MH-23): `partySize` counts the hiker
+        too, and `partyMembers` lists only the other people the hiker knows,
+        so at most `partySize - 1` of them, in the order given; members need a
+        `partySize`. Names are trimmed; a mobile number is checked as the
+        hiker's own and saved in E.164 format (`+393472221111`).
       operationId: registerHike
       security:
         - sessionCookie: []
@@ -1641,6 +1969,10 @@ paths:
               passagePoints: Lago Chiaretto, Colle del Viso
               departureAt: '2026-11-28T08:30'
               expectedReturnAt: '2026-11-28T16:00'
+              partySize: 4
+              partyMembers:
+                - { firstName: Anna, lastName: Bianchi }
+                - { firstName: Luca, phone: '+39 347 222 1111' }
       responses:
         '201':
           description: Hike registered (the hike is in the body; no Location header)
@@ -1652,8 +1984,12 @@ paths:
           description: >
             Invalid body: missing or empty destination or route, a text longer
             than its limit, a departure or expected return that is not a valid
-            `YYYY-MM-DDTHH:MM` date and time, a departure not in the future, or
-            an expected return not after the departure.
+            `YYYY-MM-DDTHH:MM` date and time, a departure not in the future, an
+            expected return not after the departure; for the party (MH-23): a
+            `partySize` that is not a whole number of at least 1, `partyMembers`
+            without a `partySize` or with more than `partySize - 1` people, a
+            member with no first name, last name or mobile number, a name longer
+            than 100 characters, or a mobile number that is not valid.
           content:
             application/json:
               schema:
@@ -1667,6 +2003,14 @@ paths:
                   value: { error: 'The departure must be in the future' }
                 returnBeforeDeparture:
                   value: { error: 'expectedReturnAt must be after departureAt' }
+                badPartySize:
+                  value: { error: 'partySize must be a whole number of at least 1' }
+                tooManyMembers:
+                  value: { error: 'Too many party members for the party size' }
+                emptyMember:
+                  value: { error: 'Each party member needs a first name, a last name or a mobile number' }
+                badMemberPhone:
+                  value: { error: 'Mobile number is not valid' }
         '409':
           description: >
             The hike overlaps another hike of the same hiker that is not
@@ -1769,17 +2113,58 @@ paths:
         Employee and warden only; hikers receive 403. Every hike that has
         started and is not completed (`inProgress`), also after its expected
         return, with the hiker's contact details (the hiker information of
-        context.md), so the staff can monitor the expected returns. Ordered by
-        expected return (earliest first), then departure, then id. A hike is
-        active from its planned departure time (PO issue #53): hikes not
-        started yet and cancelled hikes (completed before the departure) are
-        never included.
+        context.md), so the staff can monitor the expected returns, with the
+        party (MH-23) and, once the hike is overdue, its `overdue` data
+        (MH-24). Ordered by expected return (earliest first), then departure,
+        then id, so the overdue hikes always come first. A hike is active from
+        its planned departure time (PO issue #53): hikes not started yet and
+        cancelled hikes (completed before the departure) are never included.
       operationId: listActiveHikes
       security:
         - sessionCookie: []
       responses:
         '200':
           description: Active hikes (possibly none)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ActiveHike'
+        '401':
+          description: Not logged in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Logged in but not staff (hiker)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'Staff only'
+
+  /api/staff/hikes/overdue:
+    get:
+      tags: [staff]
+      summary: Overdue hikers, for the popup of the staff pages (MH-24)
+      description: >
+        Employee and warden only; hikers receive 403. The active hikes that
+        are overdue (2 hours or more after the expected return, see the
+        "Overdue hikers" convention), the same items as
+        `GET /api/staff/hikes/active` with `overdue` never `null`, in the same
+        order (the most late first). Every staff page asks for it every minute
+        and shows a popup while the list is not empty; the client hides a
+        hike it was dismissed for until its `overdue.level` grows. Reading it
+        sends no email: the warden emails are sent by the server on its own.
+      operationId: listOverdueHikes
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Overdue hikes (possibly none)
           content:
             application/json:
               schema:
@@ -2194,7 +2579,7 @@ components:
 
     SlotTable:
       type: object
-      required: [id, name, seats]
+      required: [id, name, seats, bookedSeats, freeSeats]
       properties:
         id:
           type: integer
@@ -2208,6 +2593,18 @@ components:
           description: Total seats of the table (not the free ones).
           minimum: 1
           example: 4
+        bookedSeats:
+          type: integer
+          description: >
+            Seats of this table taken by confirmed bookings (MH-12); cancelled
+            bookings are not counted.
+          minimum: 0
+          example: 4
+        freeSeats:
+          type: integer
+          description: '`seats - bookedSeats` (MH-12).'
+          minimum: 0
+          example: 0
 
     Slot:
       type: object
@@ -2217,8 +2614,10 @@ components:
         endpoint that returns a Slot: the weekly view (`GET /api/slots`), a new
         slot (`POST /api/slots`), copy week (`created`, `replaced`) and
         `PUT /api/slots/{id}/menu`. The public slot list of the booking page
-        (`GET /api/public/slots`) is not a Slot and has no menu.
-      required: [id, date, startTime, endTime, label, status, past, menu, tables]
+        (`GET /api/public/slots`) is not a Slot and has no menu. The occupancy
+        (MH-12) is in the same answers: `bookedSeats` and `freeSeats` for the
+        slot and in each table (a new or copied slot has no bookings yet).
+      required: [id, date, startTime, endTime, label, status, past, menu, bookedSeats, freeSeats, tables]
       properties:
         id:
           type: integer
@@ -2257,6 +2656,21 @@ components:
             formatting marks of the "Menus" convention; `null` when the slot has
             no menu (a new or copied slot has none).
           example: "**Polenta** with mushrooms\n- Soup of the day"
+        bookedSeats:
+          type: integer
+          description: >
+            Seats of the slot taken by confirmed bookings, the sum of
+            `tables[].bookedSeats` (MH-12).
+          minimum: 0
+          example: 8
+        freeSeats:
+          type: integer
+          description: >
+            Seats still free in the slot, the sum of `tables[].freeSeats`. The
+            client shows "Almost full" from 80% of the seats booked and "Full"
+            when it is 0 (see the "Occupancy" convention).
+          minimum: 0
+          example: 12
         tables:
           type: array
           items:
@@ -2385,6 +2799,14 @@ components:
           description: At least one table; names unique within the slot.
           items:
             $ref: '#/components/schemas/NewSlotTable'
+        menu:
+          type: string
+          nullable: true
+          description: >
+            Optional menu of the new slot (issue #123): the same text and rules
+            as `MenuUpdate.menu`, at most 2000 characters after trimming;
+            absent, `null`, empty or only spaces = no menu.
+          example: "**Polenta** with mushrooms\n- Soup of the day"
 
     MyBooking:
       description: >
@@ -2621,6 +3043,115 @@ components:
                 hiker (PO issue #36). Stored only hashed, never returned again.
               example: k7Qp2xWm9aTz
 
+    StaffSlotBooking:
+      description: >
+        A reservation in the staff slot page (MH-13): the Booking (always
+        `confirmed` here) with the hiker it is for. A temporary hiker has
+        `temporary: true` and no email, so its changes are not emailed.
+      allOf:
+        - $ref: '#/components/schemas/Booking'
+        - type: object
+          required: [hiker]
+          properties:
+            hiker:
+              $ref: '#/components/schemas/HikerSummary'
+
+    SlotBookings:
+      type: object
+      description: >
+        A slot with its reservations (MH-13), for the staff slot page: the
+        `Slot`, with its occupancy (MH-12) and tables, and its confirmed
+        bookings, oldest first (`createdAt`, then id). Cancelled bookings are
+        not included.
+      required: [slot, bookings]
+      properties:
+        slot:
+          $ref: '#/components/schemas/Slot'
+        bookings:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffSlotBooking'
+
+    Seating:
+      type: object
+      description: >
+        The seating plan of a slot (MH-13, Edit seating): every confirmed
+        booking of the slot, each once, with the party size and the seats per
+        table the page loaded (`loadedTables`, as `GET
+        /api/staff/slots/{id}/bookings` gave them) and its new seats per table
+        (`tables`). The loaded values let the server see that the bookings
+        changed since the page was loaded (409).
+      required: [bookings]
+      properties:
+        bookings:
+          type: array
+          items:
+            type: object
+            required: [id, partySize, loadedTables, tables]
+            properties:
+              id:
+                type: integer
+                minimum: 1
+                example: 100
+              partySize:
+                type: integer
+                minimum: 1
+                description: The party size of the booking, as the page loaded it.
+                example: 5
+              loadedTables:
+                type: array
+                minItems: 1
+                description: >
+                  The seats per table of the booking as the page loaded them
+                  (its `tables`, without the table names), in any order.
+                items:
+                  type: object
+                  required: [slotTableId, seats]
+                  properties:
+                    slotTableId:
+                      type: integer
+                      minimum: 1
+                      example: 9
+                    seats:
+                      type: integer
+                      minimum: 1
+                      example: 4
+              tables:
+                type: array
+                minItems: 1
+                description: >
+                  Where the party sits after saving: each table of the slot at
+                  most once, the seats adding up to `partySize`.
+                items:
+                  type: object
+                  required: [slotTableId, seats]
+                  properties:
+                    slotTableId:
+                      type: integer
+                      minimum: 1
+                      example: 9
+                    seats:
+                      type: integer
+                      minimum: 1
+                      example: 4
+      example:
+        bookings:
+          - id: 100
+            partySize: 5
+            loadedTables:
+              - { slotTableId: 9, seats: 4 }
+              - { slotTableId: 10, seats: 1 }
+            tables:
+              - { slotTableId: 9, seats: 3 }
+              - { slotTableId: 10, seats: 2 }
+          - id: 101
+            partySize: 2
+            loadedTables:
+              - { slotTableId: 10, seats: 2 }
+            tables:
+              - { slotTableId: 9, seats: 1 }
+              - { slotTableId: 10, seats: 1 }
+
     NewHike:
       type: object
       description: >
@@ -2657,6 +3188,48 @@ components:
           description: Hut-local date and time of the expected return, after the departure.
           pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
           example: '2026-11-28T16:00'
+        partySize:
+          type: integer
+          nullable: true
+          description: >
+            Optional (MH-23): how many people go on the hike, the hiker
+            included; at least 1 and no upper limit, as for bookings (PO issue
+            #27). Absent or `null` = not given.
+          minimum: 1
+          example: 4
+        partyMembers:
+          type: array
+          description: >
+            Optional (MH-23): what the hiker knows about the other people of
+            the party, only the ones they know (PO issue #58), so at most
+            `partySize - 1`; allowed only with a `partySize`. Absent = none.
+          items:
+            $ref: '#/components/schemas/PartyMember'
+
+    PartyMember:
+      type: object
+      description: >
+        A member of a hike party (MH-23), the hiker excluded. Every field is
+        optional, but at least one is given and not empty (PO issue #58:
+        partial details); in the answers a missing value is `null`.
+      properties:
+        firstName:
+          type: string
+          nullable: true
+          description: Trimmed, at most 100 characters.
+          example: Anna
+        lastName:
+          type: string
+          nullable: true
+          description: Trimmed, at most 100 characters.
+          example: Bianchi
+        phone:
+          type: string
+          nullable: true
+          description: >
+            A mobile number, checked as the hiker's own; the answers give it in
+            E.164 format.
+          example: '+393472221111'
 
     Hike:
       type: object
@@ -2667,7 +3240,18 @@ components:
         `completed` once the hiker has declared it completed (MH-22): the safe
         arrival, or a cancellation when it was still `planned` (`cancelled`).
       required:
-        [id, destination, route, passagePoints, departureAt, expectedReturnAt, state, cancelled, completedAt, createdAt]
+        - id
+        - destination
+        - route
+        - passagePoints
+        - departureAt
+        - expectedReturnAt
+        - partySize
+        - partyMembers
+        - state
+        - cancelled
+        - completedAt
+        - createdAt
       properties:
         id:
           type: integer
@@ -2690,6 +3274,21 @@ components:
           type: string
           pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
           example: '2026-11-28T16:00'
+        partySize:
+          type: integer
+          nullable: true
+          description: The party size given at the registration (MH-23), the hiker included; `null` when not given.
+          example: 4
+        partyMembers:
+          type: array
+          description: >
+            The members given at the registration (MH-23), in that order, each
+            field `null` when not given; `[]` when none.
+          items:
+            $ref: '#/components/schemas/PartyMember'
+          example:
+            - { firstName: Anna, lastName: Bianchi, phone: null }
+            - { firstName: Luca, lastName: null, phone: '+393472221111' }
         state:
           type: string
           enum: [planned, inProgress, completed]
@@ -2722,14 +3321,45 @@ components:
     ActiveHike:
       description: >
         A hike in the staff's active list (MH-21): the Hike (always
-        `inProgress`, so `cancelled` is `false`) plus who is on it, with the
-        hiker information of
-        context.md, so the staff can call the hiker or the emergency contact.
+        `inProgress`, so `cancelled` is `false`, with its party of MH-23) plus
+        who is on it, with the hiker information of context.md, so the staff
+        can call the hiker or the emergency contact, and `overdue` (MH-24).
       allOf:
         - $ref: '#/components/schemas/Hike'
         - type: object
-          required: [hiker]
+          required: [hiker, overdue]
           properties:
+            overdue:
+              type: object
+              nullable: true
+              description: >
+                `null` until the hike is overdue (2 hours after the expected
+                return, see the "Overdue hikers" convention). Computed by the
+                server from its clock.
+              required: [hoursLate, level, lastEmailedLevel]
+              properties:
+                hoursLate:
+                  type: integer
+                  description: Whole hours since the expected return (2 or more).
+                  minimum: 2
+                  example: 3
+                level:
+                  type: integer
+                  description: The notification level now, `hoursLate` but at most 6.
+                  minimum: 2
+                  maximum: 6
+                  example: 3
+                lastEmailedLevel:
+                  type: integer
+                  nullable: true
+                  description: >
+                    The highest level already emailed to the warden; `null`
+                    before the first email. When it equals `level` the card can
+                    say "warden emailed".
+                  minimum: 2
+                  maximum: 6
+                  example: 3
+              example: { hoursLate: 3, level: 3, lastEmailedLevel: 3 }
             hiker:
               type: object
               required: [id, firstName, lastName, email, phone, notes, emergencyContact]
