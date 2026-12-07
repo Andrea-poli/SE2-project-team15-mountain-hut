@@ -63,7 +63,7 @@ const MIGRATIONS = [
    CREATE INDEX hikes_by_hiker ON hikes (hiker_id);`,
   // Version 6 (U2, for MH-23 and MH-24).
   // hikes.party_size: how many people go on the hike, the hiker included (as bookings.party_size); NULL = not given,
-  // the party size is optional (MH-23, PO issue #58). Upper limit in the code.
+  // the party size is optional (MH-23, PO issue #58). No upper limit, as for bookings (PO issue #27).
   // hike_party_members: what the hiker knows about the other people of the party, in the order entered (id). Details
   // may be partial (PO #58): each value is optional, but a member has at least one and never an empty text. How many
   // members fit the party size is checked in the code. CASCADE: they go with their hike.
