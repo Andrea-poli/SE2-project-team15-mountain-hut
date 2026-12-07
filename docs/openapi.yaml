@@ -119,7 +119,10 @@ info:
       at 2, 3, 4, 5 and 6 hours late, nothing after 6 hours or after the safe
       arrival. After a downtime of the server only the current level is
       emailed; the levels missed meanwhile are recorded without an email (PO
-      issue #52). Every staff page shows a popup for
+      issue #52). The current level is recorded only after its email was
+      sent: if sending fails nothing is recorded, the error is logged and the
+      email is tried again the next minute, so `lastEmailedLevel` is always a
+      level really emailed. Every staff page shows a popup for
       the overdue hikes (`GET /api/staff/hikes/overdue`, checked every minute
       by the client); dismissing it hides it until the next level (client).
       A cancelled hike never becomes active, so it is never overdue.
@@ -1809,8 +1812,10 @@ paths:
         and nothing changes when a check fails: the slot exists (404) and has
         not started (400: no late change, PO issue #60); the body is valid,
         each booking once (400); the bookings sent are exactly the confirmed
-        bookings of the slot now, with the same party sizes, otherwise they
-        changed since the page was loaded (409: reload the page); every table
+        bookings of the slot now, with the same party sizes and the same seats
+        per table as their `loadedTables`, otherwise they changed since the
+        page was loaded, also by another staff member saving the seating of the
+        same slot (409: reload the page); every table
         belongs to the slot (400); the seats of each booking add up to its
         party size (400: everybody seated); no table gets more people than its
         seats (400: no extra seats or tables, PO issue #60). The seats are
@@ -1881,9 +1886,11 @@ paths:
                 error: 'Slot not found'
         '409':
           description: >
-            The bookings sent are not the confirmed bookings of the slot now
-            (one was added, cancelled, moved to another slot or changed party
-            size since the page was loaded). Nothing changed.
+            The bookings sent are not the confirmed bookings of the slot now:
+            since the page was loaded one was added, cancelled, moved to
+            another slot, changed (also only its requirements: it was seated
+            again, PO issue #48) or seated differently by another staff member.
+            Nothing changed.
           content:
             application/json:
               schema:
@@ -1979,7 +1986,7 @@ paths:
             than its limit, a departure or expected return that is not a valid
             `YYYY-MM-DDTHH:MM` date and time, a departure not in the future, an
             expected return not after the departure; for the party (MH-23): a
-            `partySize` that is not a whole number from 1 to 50, `partyMembers`
+            `partySize` that is not a whole number of at least 1, `partyMembers`
             without a `partySize` or with more than `partySize - 1` people, a
             member with no first name, last name or mobile number, a name longer
             than 100 characters, or a mobile number that is not valid.
@@ -1997,7 +2004,7 @@ paths:
                 returnBeforeDeparture:
                   value: { error: 'expectedReturnAt must be after departureAt' }
                 badPartySize:
-                  value: { error: 'partySize must be a whole number from 1 to 50' }
+                  value: { error: 'partySize must be a whole number of at least 1' }
                 tooManyMembers:
                   value: { error: 'Too many party members for the party size' }
                 emptyMember:
@@ -3069,16 +3076,18 @@ components:
       type: object
       description: >
         The seating plan of a slot (MH-13, Edit seating): every confirmed
-        booking of the slot, each once, with the party size the page showed and
-        its seats per table. The party sizes let the server see that the
-        bookings changed since the page was loaded (409).
+        booking of the slot, each once, with the party size and the seats per
+        table the page loaded (`loadedTables`, as `GET
+        /api/staff/slots/{id}/bookings` gave them) and its new seats per table
+        (`tables`). The loaded values let the server see that the bookings
+        changed since the page was loaded (409).
       required: [bookings]
       properties:
         bookings:
           type: array
           items:
             type: object
-            required: [id, partySize, tables]
+            required: [id, partySize, loadedTables, tables]
             properties:
               id:
                 type: integer
@@ -3087,14 +3096,32 @@ components:
               partySize:
                 type: integer
                 minimum: 1
-                description: The party size of the booking, as the page showed it.
+                description: The party size of the booking, as the page loaded it.
                 example: 5
+              loadedTables:
+                type: array
+                minItems: 1
+                description: >
+                  The seats per table of the booking as the page loaded them
+                  (its `tables`, without the table names), in any order.
+                items:
+                  type: object
+                  required: [slotTableId, seats]
+                  properties:
+                    slotTableId:
+                      type: integer
+                      minimum: 1
+                      example: 9
+                    seats:
+                      type: integer
+                      minimum: 1
+                      example: 4
               tables:
                 type: array
                 minItems: 1
                 description: >
-                  Where the party sits: each table of the slot at most once,
-                  the seats adding up to `partySize`.
+                  Where the party sits after saving: each table of the slot at
+                  most once, the seats adding up to `partySize`.
                 items:
                   type: object
                   required: [slotTableId, seats]
@@ -3111,13 +3138,19 @@ components:
         bookings:
           - id: 100
             partySize: 5
-            tables:
+            loadedTables:
               - { slotTableId: 9, seats: 4 }
               - { slotTableId: 10, seats: 1 }
+            tables:
+              - { slotTableId: 9, seats: 3 }
+              - { slotTableId: 10, seats: 2 }
           - id: 101
             partySize: 2
-            tables:
+            loadedTables:
               - { slotTableId: 10, seats: 2 }
+            tables:
+              - { slotTableId: 9, seats: 1 }
+              - { slotTableId: 10, seats: 1 }
 
     NewHike:
       type: object
@@ -3160,9 +3193,9 @@ components:
           nullable: true
           description: >
             Optional (MH-23): how many people go on the hike, the hiker
-            included; from 1 to 50 (team choice). Absent or `null` = not given.
+            included; at least 1 and no upper limit, as for bookings (PO issue
+            #27). Absent or `null` = not given.
           minimum: 1
-          maximum: 50
           example: 4
         partyMembers:
           type: array
