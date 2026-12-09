@@ -34,6 +34,10 @@ export function hasStarted(slot, current = now()) {
   return start.getTime() <= current.getTime();
 }
 
+/**
+ * Checks a new slot, its optional menu included (issue #123: same rules as setSlotMenu, MH-10).
+ * @returns {string | null} the menu as it is stored: trimmed, null when missing, null or blank
+ */
 function validateNewSlot(slot) {
   if (!slot || typeof slot !== 'object') throw new BadRequest(MESSAGES.invalidSlot);
   const { date, startTime, endTime, tables } = slot;
@@ -57,6 +61,7 @@ function validateNewSlot(slot) {
     if (names.has(name)) throw new BadRequest(MESSAGES.duplicateTableNames);
     names.add(name);
   }
+  return slot.menu === undefined ? null : normalizeMenu(slot.menu);
 }
 
 /** True when two slots of the same day overlap. Adjacent turns (one ends when the other starts) do not. */
@@ -70,9 +75,7 @@ function overlap(a, b) {
  * The menu is optional (issue #123): missing, null or blank text = no menu.
  */
 export async function createSlot(slot) {
-  validateNewSlot(slot);
-  // Issue #123: the menu can be given already here, with the same rules as setSlotMenu (MH-10).
-  const menu = slot.menu === undefined ? null : normalizeMenu(slot.menu);
+  const menu = validateNewSlot(slot);
   const db = await getDb();
 
   return withTransaction(db, async (transactionDb) => {

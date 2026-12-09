@@ -357,15 +357,17 @@ export default function NewSlotPage() {
             <p className="text-body-secondary">
               Optional: leave it empty if the menu is not ready, it can be added later from the week view.
             </p>
-            <MenuEditor
-              id="slot-menu"
-              label="Menu (optional)"
-              value={menu}
-              onChange={updateMenu}
-              onBlur={() => recheck('menu', formValues)}
-              error={errors.menu}
-              disabled={submitting}
-            />
+            <div className="mb-4">
+              <MenuEditor
+                id="slot-menu"
+                label="Menu (optional)"
+                value={menu}
+                onChange={updateMenu}
+                onBlur={() => recheck('menu', formValues)}
+                error={errors.menu}
+                disabled={submitting}
+              />
+            </div>
 
             <div className="d-flex justify-content-end gap-3">
               <Button
