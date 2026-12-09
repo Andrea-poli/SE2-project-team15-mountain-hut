@@ -32,14 +32,13 @@ describe('SlotCard', () => {
     expect(button).not.toHaveTextContent('Past');
   });
 
-  it('uses the singular for one table and one seat, also in the open list', () => {
+  it('uses the singular for one table and one seat', () => {
     const bar = { id: 1, name: 'Bar', seats: 1, bookedSeats: 0, freeSeats: 1 };
     render(<SlotCard slot={slot({ bookedSeats: 0, freeSeats: 1, tables: [bar] })} expanded onSelect={() => {}} />);
     const button = screen.getByRole('button', { name: /Dinner/ });
     expect(button).toHaveTextContent('1 table');
     expect(button).not.toHaveTextContent('1 tables');
     expect(button).toHaveTextContent(/1 seat(?!s)/);
-    expect(screen.getByText('Bar – 1 seat')).toBeInTheDocument();
   });
 
   it('marks as "Past" a slot of a past day, even if the server did not', () => {
@@ -47,17 +46,19 @@ describe('SlotCard', () => {
     expect(screen.getByRole('button', { name: /Dinner/ })).toHaveTextContent('Past');
   });
 
-  it('shows the tables only when open, and reports the click', async () => {
+  // MH-12 (review of PR #127): the open card has "Tables and seats", which asks the page for the tables dialog.
+  it('shows "Tables and seats" only when open, and reports both clicks', async () => {
     const onSelect = vi.fn();
+    const onViewTables = vi.fn();
     const { rerender } = render(<SlotCard slot={slot()} expanded={false} onSelect={onSelect} />);
-    expect(screen.queryByText('T1 – 4 seats')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tables and seats' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Dinner/ }));
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 3 }));
 
-    rerender(<SlotCard slot={slot()} expanded onSelect={onSelect} />);
+    rerender(<SlotCard slot={slot()} expanded onSelect={onSelect} onViewTables={onViewTables} />);
     expect(screen.getByRole('button', { name: /Dinner/ })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('T1 – 4 seats')).toBeInTheDocument();
-    expect(screen.getByText('T2 – 6 seats')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Tables and seats' }));
+    expect(onViewTables).toHaveBeenCalledWith(expect.objectContaining({ id: 3 }));
   });
 });
 
