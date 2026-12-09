@@ -4,12 +4,16 @@
 // (onEditMenu(slot): the page opens the menu editor). PO, MH-10 clarification (issue #59): a menu can be changed
 // only before its slot starts, and the menus of past slots stay fixed: on a started slot "Add menu" (and "Edit menu"
 // in the "View menu" dialog) is shown but unavailable, with the reason in a tooltip (UnavailableButton).
+// MH-12 FE1 (mockup UI-1): the closed card shows the booked and free seats with a bar and a Full / Almost full
+// badge (SlotOccupancy); the open card shows the booked and free seats of each table.
 import { ChevronDown, ChevronUp, Clock, Utensils, UtensilsCrossed } from 'lucide-react';
 import Button from 'react-bootstrap/Button';
 import Card from 'react-bootstrap/Card';
 import ListGroup from 'react-bootstrap/ListGroup';
+import SlotOccupancy from './SlotOccupancy.jsx';
 import UnavailableButton from './UnavailableButton.jsx';
 import { formatTimeRange } from '../utils/format.js';
+import { occupancyText } from '../utils/occupancy.js';
 
 // A compact slot summary that expands its tables and menu within the same day section.
 export default function SlotCard({ slot, isPastDay, expanded, onSelect, onViewMenu, onEditMenu }) {
@@ -48,8 +52,12 @@ export default function SlotCard({ slot, isPastDay, expanded, onSelect, onViewMe
             No menu
           </span>
         )}
-        <span className="mh-slot-card-line">{tableCount} {tableCount === 1 ? 'table' : 'tables'}</span>
-        <span className="mh-slot-card-line mh-slot-card-last-line">{seatCount} {seatCount === 1 ? 'seat' : 'seats'}</span>
+        <span className="mh-slot-card-line">
+          {tableCount} {tableCount === 1 ? 'table' : 'tables'} · {seatCount} {seatCount === 1 ? 'seat' : 'seats'}
+        </span>
+        <span className="mh-slot-card-last-line w-100 mt-1">
+          <SlotOccupancy slot={slot} />
+        </span>
         {expanded ? (
           <ChevronUp aria-hidden="true" size={16} className="position-absolute bottom-0 end-0 m-2" />
         ) : (
@@ -60,8 +68,9 @@ export default function SlotCard({ slot, isPastDay, expanded, onSelect, onViewMe
         <div id={detailsId} className="px-2 pb-2">
           <ListGroup variant="flush">
             {slot.tables.map((table) => (
-              <ListGroup.Item key={table.id} className="d-flex justify-content-between gap-3 px-2">
+              <ListGroup.Item key={table.id} className="d-flex flex-wrap justify-content-between column-gap-3 px-2">
                 <span>{table.name} – {table.seats} {table.seats === 1 ? 'seat' : 'seats'}</span>
+                <span className="text-nowrap">{occupancyText(table)}</span>
               </ListGroup.Item>
             ))}
           </ListGroup>

@@ -13,9 +13,11 @@ const slot = (over = {}) => ({
   label: 'Dinner',
   status: 'open',
   past: false,
+  bookedSeats: 0,
+  freeSeats: 10,
   tables: [
-    { id: 1, name: 'T1', seats: 4 },
-    { id: 2, name: 'T2', seats: 6 },
+    { id: 1, name: 'T1', seats: 4, bookedSeats: 0, freeSeats: 4 },
+    { id: 2, name: 'T2', seats: 6, bookedSeats: 0, freeSeats: 6 },
   ],
   ...over,
 });
@@ -31,11 +33,12 @@ describe('SlotCard', () => {
   });
 
   it('uses the singular for one table and one seat, also in the open list', () => {
-    render(<SlotCard slot={slot({ tables: [{ id: 1, name: 'Bar', seats: 1 }] })} expanded onSelect={() => {}} />);
+    const bar = { id: 1, name: 'Bar', seats: 1, bookedSeats: 0, freeSeats: 1 };
+    render(<SlotCard slot={slot({ bookedSeats: 0, freeSeats: 1, tables: [bar] })} expanded onSelect={() => {}} />);
     const button = screen.getByRole('button', { name: /Dinner/ });
     expect(button).toHaveTextContent('1 table');
     expect(button).not.toHaveTextContent('1 tables');
-    expect(button).toHaveTextContent(/1 seat$/);
+    expect(button).toHaveTextContent(/1 seat(?!s)/);
     expect(screen.getByText('Bar – 1 seat')).toBeInTheDocument();
   });
 
