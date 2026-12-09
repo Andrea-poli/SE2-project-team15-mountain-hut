@@ -1,5 +1,5 @@
-// Hikes registered by hikers (MH-20 BE1 register, BE2 "My hikes"; MH-21 BE1 active hikes for the staff): validation,
-// the hut-local clock, the state of a hike.
+// Hikes registered by hikers (MH-20 BE1 register, BE2 "My hikes"; MH-21 BE1 active hikes for the staff; MH-24 BE1
+// overdue hikers): validation, the hut-local clock, the state of a hike, the overdue rule.
 // Messages and status codes follow openapi.yaml (POST /api/hikes). The SQL is in hikeDao.js.
 // departureAt and expectedReturnAt are hut-local 'YYYY-MM-DDTHH:MM', so they compare as text (like the DAO).
 import { now, parseLocalDateTime } from '../clock.js';
@@ -160,14 +160,51 @@ export async function listMyHikes(hiker) {
   return hikes.map((hike) => toHike(hike, nowLocal));
 }
 
+// ---------- MH-24: overdue hikers ----------
+
+const HOUR_MS = 60 * 60 * 1000;
+export const FIRST_OVERDUE_LEVEL = 2; // hours after the expected return: the hiker is considered missing (MH-24)
+export const LAST_OVERDUE_LEVEL = 6; // the last warden email; later the level stays 6
+
+/**
+ * The overdue data of an active hike (hikeDao.findActive: started, not completed) at `current` (openapi.yaml
+ * ActiveHike.overdue): null until 2 hours after the expected return, that minute included. hoursLate are the whole
+ * hours since the expected return (real time, so a change of daylight saving time counts as it is); level is
+ * hoursLate, at most 6. lastEmailedLevel is the highest level in overdue_alerts (findActive), null before the first
+ * email. A completed hike is never active, so it is never overdue (safe arrival, MH-22).
+ * @param {{ expectedReturnAt: string, lastEmailedLevel?: number | null }} hike
+ * @param {Date} current now() of clock.js
+ * @returns {{ hoursLate: number, level: number, lastEmailedLevel: number | null } | null}
+ */
+export function overdueOf(hike, current) {
+  const { date: expectedReturn } = parseLocalDateTime(hike.expectedReturnAt);
+  const hoursLate = Math.floor((current.getTime() - expectedReturn.getTime()) / HOUR_MS);
+  if (hoursLate < FIRST_OVERDUE_LEVEL) return null;
+  return {
+    hoursLate,
+    level: Math.min(hoursLate, LAST_OVERDUE_LEVEL),
+    lastEmailedLevel: hike.lastEmailedLevel ?? null,
+  };
+}
+
 /**
  * The hikes in progress for the staff (MH-21 BE1, openapi.yaml ActiveHike): started at their planned departure (PO
- * issue #53) and not completed, also after the expected return, each with the hiker's contact details. Earliest
- * expected return first, then departure, then id (order of the DAO). Hikes not started yet and cancelled ones
- * (completed before the departure) are never in the list.
+ * issue #53) and not completed, also after the expected return, each with the hiker's contact details and its
+ * overdue data (MH-24, null while the hike is not overdue). Earliest expected return first, then departure, then id
+ * (order of the DAO), so the overdue hikes come first. Hikes not started yet and cancelled ones (completed before the
+ * departure) are never in the list, so they are never overdue.
  */
 export async function listActiveHikes() {
-  const nowLocal = localDateTime(now());
+  const current = now();
+  const nowLocal = localDateTime(current);
   const hikes = await hikeDao.findActive(await getDb(), nowLocal);
-  return hikes.map((hike) => ({ ...toHike(hike, nowLocal), hiker: hike.hiker }));
+  return hikes.map((hike) => ({ ...toHike(hike, nowLocal), overdue: overdueOf(hike, current), hiker: hike.hiker }));
+}
+
+/**
+ * The overdue hikes for the popup of the staff pages (MH-24 BE1, GET /api/staff/hikes/overdue): the active hikes
+ * with overdue not null, in the same order (the latest first). Reading them sends no email (that is the check of BE2).
+ */
+export async function listOverdueHikes() {
+  return (await listActiveHikes()).filter((hike) => hike.overdue);
 }

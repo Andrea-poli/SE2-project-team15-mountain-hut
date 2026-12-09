@@ -57,6 +57,7 @@ describe('listActiveHikes', () => {
         cancelled: false,
         completedAt: null,
         createdAt: '2026-11-01T08:00:00.000Z',
+        overdue: null,
         hiker: {
           id: owner.id,
           firstName: 'Anna',
