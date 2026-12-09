@@ -80,9 +80,11 @@ describe('PUT /api/slots/{id}/menu – 200', () => {
       status: 'open',
       past: false,
       menu: '**Polenta** with mushrooms\n- Apple strudel',
+      bookedSeats: 0,
+      freeSeats: 10,
       tables: [
-        { id: expect.any(Number), name: 'T1', seats: 4 },
-        { id: expect.any(Number), name: 'T2', seats: 6 },
+        { id: expect.any(Number), name: 'T1', seats: 4, bookedSeats: 0, freeSeats: 4 },
+        { id: expect.any(Number), name: 'T2', seats: 6, bookedSeats: 0, freeSeats: 6 },
       ],
     });
     expect((await listWeek(agent, NEXT_WEEK)).find(({ id }) => id === slot.id)).toEqual(res.body);
