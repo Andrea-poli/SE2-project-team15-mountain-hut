@@ -53,8 +53,8 @@ router.get('/', requireRole(['employee'], 'Staff only'), async (req, res) => {
   return res.json(slots.map(slotResponse));
 });
 
-// POST /api/slots { date, startTime, endTime, label, tables } → 201 Slot | 400 | 409
-// Employee/warden only; creates a slot with tables
+// POST /api/slots { date, startTime, endTime, label, tables, menu? } → 201 Slot | 400 | 409
+// Employee/warden only; creates a slot with tables, and with its menu when given (issue #123)
 router.post('/', requireRole(['employee'], 'Staff only'), async (req, res) => {
   validateNewSlotBody(req.body);
 
