@@ -5,6 +5,7 @@ import { createApp } from './app.js';
 import { now } from './clock.js';
 import { closeDb, getDb } from './dao/db.js';
 import { seed } from './seed.js';
+import { startOverdueChecks } from './services/overdueAlerts.js';
 import { closeSessionStore } from './session.js';
 
 // E2E (Playwright starts the server with NODE_ENV=e2e): every run starts from a new database with the demo data.
@@ -22,6 +23,9 @@ await getDb();
 if (config.env === 'e2e') await seed(await getDb(), now());
 
 const app = createApp();
+
+// MH-24: every minute, the warden is emailed about the overdue hikers (services/overdueAlerts.js).
+const stopOverdueChecks = startOverdueChecks();
 
 // Express 5 passes listen errors (e.g. port already in use) to the callback: without this check
 // the server would print "Mountain Hut API on …" and then stop without saying why.
@@ -48,10 +52,12 @@ const server = app.listen(config.port, (err) => {
 });
 
 // Ctrl+C (SIGINT) or a stop from the system (SIGTERM): stop accepting requests, let the ones in progress
-// finish, close the databases (main and sessions), then exit. A second Ctrl+C exits at once (once, not on).
+// finish, stop the overdue checks, close the databases (main and sessions), then exit. A second Ctrl+C exits at once
+// (once, not on).
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
     server.close(async () => {
+      await stopOverdueChecks();
       await closeSessionStore();
       await closeDb();
       process.exit(0);
