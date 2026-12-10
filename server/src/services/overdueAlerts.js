@@ -1,32 +1,21 @@
 // MH-24 BE2 – overdue notifications to the warden (openapi.yaml 0.4.0, "Overdue hikers"). Every minute the server
 // looks at the active hikes with now() of clock.js and emails every warden account about each overdue hike whose
 // current level (2, 3, 4, 5, 6 hours late) was not emailed yet: one email per level, saved in overdue_alerts.
-// Nothing after the level 6 email, nothing after the safe arrival (a completed hike is not active).
+// Nothing after the level 6 email, nothing after the safe arrival (a completed hike is not active): that one sends
+// the "hiker returned" email (hikeService.completeHike, PO issue #69).
 // After a downtime of the server only the current level is emailed; the levels missed meanwhile are recorded too,
 // without an email (PO issue #52). A level is recorded only after its email was sent: if sending fails nothing is
 // recorded, the error is logged and the email is tried again at the next check.
 import { now } from '../clock.js';
 import { getDb } from '../dao/db.js';
 import * as hikeDao from '../dao/hikeDao.js';
+import { withTransaction } from '../dao/transaction.js';
 import * as userDao from '../dao/userDao.js';
-import { sendMail } from '../notifications/mailer.js';
+import { emailWardens } from '../notifications/notifier.js';
 import { overdueHikerEmail } from '../notifications/templates/overdueHiker.js';
 import { FIRST_OVERDUE_LEVEL, LAST_OVERDUE_LEVEL, localDateTime, overdueOf } from './hikeService.js';
 
 export const CHECK_EVERY_MS = 60 * 1000;
-
-/**
- * Sends the email of `overdue.level` to every warden. True when at least one warden got it (the others are logged):
- * the level is then recorded, so lastEmailedLevel is always a level really emailed.
- */
-async function emailWardens(wardens, hike, overdue) {
-  const { subject, text } = overdueHikerEmail(hike, overdue, LAST_OVERDUE_LEVEL);
-  const results = await Promise.allSettled(wardens.map((to) => sendMail({ to, subject, text })));
-  for (const result of results.filter(({ status }) => status === 'rejected')) {
-    console.error(`Overdue email (hike ${hike.id}, level ${overdue.level}) not sent:`, result.reason);
-  }
-  return results.some(({ status }) => status === 'fulfilled');
-}
 
 /**
  * One check: emails the warden about every overdue hike whose current level was not emailed yet.
@@ -49,11 +38,17 @@ export async function checkOverdueHikes() {
   let emailed = 0;
   const recordedAt = current.toISOString();
   for (const { hike, overdue } of due) {
-    if (await emailWardens(wardens, hike, overdue)) {
-      // The current level and the ones missed during a downtime (PO #52); a level already there is kept as it is.
-      for (let level = FIRST_OVERDUE_LEVEL; level <= overdue.level; level++) {
-        await hikeDao.recordOverdueAlert(db, hike.id, level, recordedAt);
-      }
+    const email = overdueHikerEmail(hike, overdue, LAST_OVERDUE_LEVEL);
+    // One warden who got it is enough to record the level: lastEmailedLevel is always a level really emailed.
+    if (await emailWardens(wardens, email, `Overdue (hike ${hike.id}, level ${overdue.level})`)) {
+      // In a transaction: on the shared connection, a write outside one could be undone by another request's rollback
+      // (transaction.js) and the email sent twice.
+      await withTransaction(db, async (transactionDb) => {
+        // The current level and the ones missed during a downtime (PO #52); a level already there is kept as it is.
+        for (let level = FIRST_OVERDUE_LEVEL; level <= overdue.level; level++) {
+          await hikeDao.recordOverdueAlert(transactionDb, hike.id, level, recordedAt);
+        }
+      });
       emailed++;
     }
   }

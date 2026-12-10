@@ -5,8 +5,10 @@
 import { now, parseLocalDateTime } from '../clock.js';
 import { getDb } from '../dao/db.js';
 import * as hikeDao from '../dao/hikeDao.js';
+import * as userDao from '../dao/userDao.js';
 import { BadRequest, Conflict, NotFound } from '../errors.js';
 import { withTransaction } from '../dao/transaction.js';
+import { hikerReturned } from '../notifications/notifier.js';
 
 // Length limits after trimming (openapi.yaml NewHike, team choice).
 const MAX_LENGTH = { destination: 100, route: 500, passagePoints: 500 };
@@ -105,18 +107,29 @@ export function toHike(hike, nowLocal) {
  * the hike has been cancelled (MH-22 clarification, PO issue #53): `cancelled` of the answer tells them apart. Either
  * way it leaves the active hikes of the staff (MH-21). Only once: hikeDao.complete updates only a hike not completed
  * yet, so a second call (also a double click) gets 409 and the first completedAt stays.
- * @param {{ id: number }} hiker the logged-in hiker
+ * If the warden was alerted that the hiker was overdue (MH-24), they get a "hiker returned" email after the commit
+ * (PO issue #69); if it cannot be sent the safe arrival stays valid (notifier.js).
+ * @param {{ id: number, firstName: string, lastName?: string | null, phone?: string | null }} hiker the logged-in one
  * @param {number} id the hike
  * @throws {NotFound} unknown hike, or another hiker's (the answer does not reveal that it exists)
  * @throws {Conflict} the hike is already completed
  */
 export async function completeHike(hiker, id) {
   const db = await getDb();
-  const hike = await hikeDao.findById(db, id);
-  if (hike?.hikerId !== hiker.id) throw new NotFound(MESSAGES.hikeNotFound);
   const current = now();
-  if (!(await hikeDao.complete(db, id, current.toISOString()))) throw new Conflict(MESSAGES.alreadyCompleted);
-  return toHike({ ...hike, completedAt: current.toISOString() }, localDateTime(current));
+  const completedAt = current.toISOString();
+  const { hike, wardens } = await withTransaction(db, async (transactionDb) => {
+    const found = await hikeDao.findById(transactionDb, id);
+    if (found?.hikerId !== hiker.id) throw new NotFound(MESSAGES.hikeNotFound);
+    if (!(await hikeDao.complete(transactionDb, id, completedAt))) throw new Conflict(MESSAGES.alreadyCompleted);
+    // Nobody to tell when the hike was never overdue, or no overdue email was sent.
+    const alerted = await hikeDao.hasOverdueAlerts(transactionDb, id);
+    return { hike: { ...found, completedAt }, wardens: alerted ? await userDao.findWardenEmails(transactionDb) : [] };
+  });
+
+  const nowLocal = localDateTime(current);
+  if (wardens.length > 0) await hikerReturned(hike, hiker, nowLocal, wardens);
+  return toHike(hike, nowLocal);
 }
 
 /**
