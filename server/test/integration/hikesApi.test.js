@@ -38,7 +38,7 @@ const HIKE = {
   expectedReturnAt: '2026-11-03T16:00',
 };
 
-/** Every field of Hike in the contract (0.3.1), and only those (no hikerId). */
+/** Every field of Hike in the contract (0.4.1), and only those (no hikerId). */
 const HIKE_FIELDS = [
   'cancelled',
   'completedAt',
@@ -47,6 +47,8 @@ const HIKE_FIELDS = [
   'destination',
   'expectedReturnAt',
   'id',
+  'partyMembers',
+  'partySize',
   'passagePoints',
   'route',
   'state',
@@ -92,6 +94,8 @@ describe('POST /api/hikes – 201', () => {
     expect(res.body).toEqual({
       id: expect.any(Number),
       ...HIKE,
+      partySize: null, // no party given (MH-23)
+      partyMembers: [],
       state: 'planned',
       cancelled: false,
       completedAt: null,

@@ -61,8 +61,11 @@ const getDummyHash = () => dummyHash;
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
-/** E.164 ("+393331234567"), as the client sends it; spaces and dashes are accepted and removed. */
-function normalisePhone(value) {
+/**
+ * E.164 ("+393331234567"), as the client sends it; spaces and dashes are accepted and removed. Also used for the
+ * party members of a hike (hikeService.js, MH-23).
+ */
+export function normalisePhone(value) {
   if (!isValidPhoneNumber(value)) throw new BadRequest(MESSAGES.invalidPhone);
   return parsePhoneNumber(value).number;
 }

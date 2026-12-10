@@ -29,6 +29,7 @@ const HIKE = {
   departureAt: '2026-11-03T08:30',
   expectedReturnAt: '2026-11-03T16:00',
 };
+const NO_PARTY = { partySize: null, partyMembers: [] }; // no party given (MH-23)
 
 /** validateNewHike on HIKE with some fields changed, at NOW. */
 const validate = (fields = {}) => validateNewHike({ ...HIKE, ...fields }, NOW);
@@ -36,16 +37,17 @@ const refused = (fields, message) =>
   expect(() => validate(fields)).toThrow(expect.objectContaining({ status: 400, message }));
 
 describe('validateNewHike', () => {
-  it('returns the five fields, trimmed', () => {
+  it('returns the five fields, trimmed, and no party', () => {
     expect(validate({ destination: ' Viso Mozzo ', route: ' via the lake\n' })).toEqual({
       ...HIKE,
+      ...NO_PARTY,
       destination: 'Viso Mozzo',
       route: 'via the lake',
     });
   });
 
   it('keeps only the fields of a new hike (an id or a hikerId in the body is ignored)', () => {
-    expect(validate({ id: 99, hikerId: 7, state: 'completed' })).toEqual(HIKE);
+    expect(validate({ id: 99, hikerId: 7, state: 'completed' })).toEqual({ ...HIKE, ...NO_PARTY });
   });
 
   it('turns missing, null, empty or blank passage points into null', () => {
@@ -166,6 +168,7 @@ describe('toHike', () => {
     expect(toHike(saved, NOW)).toEqual({
       id: 3,
       ...HIKE,
+      ...NO_PARTY,
       state: 'planned',
       cancelled: false,
       completedAt: null,
@@ -210,6 +213,7 @@ describe('registerHike and listMyHikes', () => {
     expect(created).toEqual({
       id: expect.any(Number),
       ...HIKE,
+      ...NO_PARTY,
       state: 'planned',
       cancelled: false,
       completedAt: null,

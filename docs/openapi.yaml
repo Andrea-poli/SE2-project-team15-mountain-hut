@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mountain Hut API
-  version: 0.4.0
+  version: 0.4.1
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -103,13 +103,18 @@ info:
       `completedAt` (UTC) with `departureAt` (hut local time) to find it out.
       An **active** hike (MH-21) is one `inProgress`, also after its
       expected return.
-    * **Party of a hike (MH-23)** - when registering a hike the hiker may give
-      the party size (the hiker included, as for bookings) and what they know
-      about the other members: first name, last name and mobile number, each
-      optional, but at least one per member (PO issue #58: partial details,
-      not all members). Both are optional: a hike without a party size has no
-      members either. The party is given only when registering (team choice,
-      no PO answer yet).
+    * **Party of a hike (MH-23)** - the hiker may give the party size
+      (`partySize`, the hiker included, as for bookings) and what they know
+      about the other members, only the ones they know (PO issue #58: partial
+      details, not all members), so at most `partySize - 1` of them. Each
+      known member has a first name and a last name (required, trimmed, not
+      empty) and an optional mobile number, checked as the other mobile
+      numbers (MH-23 clarification). Both are optional (as per MH-20): a hike
+      without a party size has no members either, and members need a party
+      size. The party can be given when registering and replaced later
+      (`PUT /api/hikes/{id}/party`) until the hike starts (its departure
+      time), never after, also not for a completed or cancelled hike (MH-23
+      clarification).
     * **Overdue hikers (MH-24)** - an active hike is **overdue** from 2 hours
       after its expected return, that minute included. `hoursLate` is the
       number of whole hours since the expected return; the notification
@@ -143,6 +148,11 @@ info:
       change is emailed to the hiker (PO issue #60), except temporary hikers,
       who have no email. No staff endpoint deletes a booking: only the warden
       does (MH-15, PO issue #60).
+
+    Version 0.4.1 (MH-23 BE1) applies two new MH-23 clarifications of the
+    PO: each known party member has a first name and a last name (required)
+    and an optional mobile number; the party can be given and changed until
+    the hike starts (`PUT /api/hikes/{id}/party`, 409 once it has started).
 
     Version 0.4.0 (Sprint 4, U1) adds MH-12 (occupancy in every `Slot` and
     `SlotTable`), MH-13 (the reservations of a slot, the staff change of a
@@ -1952,8 +1962,10 @@ paths:
         needed. The party is optional (MH-23): `partySize` counts the hiker
         too, and `partyMembers` lists only the other people the hiker knows,
         so at most `partySize - 1` of them, in the order given; members need a
-        `partySize`. Names are trimmed; a mobile number is checked as the
-        hiker's own and saved in E.164 format (`+393472221111`).
+        `partySize`. Each member needs a first name and a last name (trimmed,
+        not empty); the mobile number is optional, checked as the hiker's own
+        and saved in E.164 format (`+393472221111`). The party can be changed
+        later with `PUT /api/hikes/{id}/party`, until the hike starts.
       operationId: registerHike
       security:
         - sessionCookie: []
@@ -1972,7 +1984,7 @@ paths:
               partySize: 4
               partyMembers:
                 - { firstName: Anna, lastName: Bianchi }
-                - { firstName: Luca, phone: '+39 347 222 1111' }
+                - { firstName: Luca, lastName: Verdi, phone: '+39 347 222 1111' }
       responses:
         '201':
           description: Hike registered (the hike is in the body; no Location header)
@@ -1987,9 +1999,10 @@ paths:
             `YYYY-MM-DDTHH:MM` date and time, a departure not in the future, an
             expected return not after the departure; for the party (MH-23): a
             `partySize` that is not a whole number of at least 1, `partyMembers`
-            without a `partySize` or with more than `partySize - 1` people, a
-            member with no first name, last name or mobile number, a name longer
-            than 100 characters, or a mobile number that is not valid.
+            that is not a list, without a `partySize` or with more than
+            `partySize - 1` people, a member without a first name or a last
+            name, a name longer than 100 characters, or a mobile number that is
+            not valid.
           content:
             application/json:
               schema:
@@ -2005,10 +2018,16 @@ paths:
                   value: { error: 'expectedReturnAt must be after departureAt' }
                 badPartySize:
                   value: { error: 'partySize must be a whole number of at least 1' }
+                badMembers:
+                  value: { error: 'partyMembers must be a list' }
+                membersWithoutSize:
+                  value: { error: 'partyMembers need a partySize' }
                 tooManyMembers:
                   value: { error: 'Too many party members for the party size' }
-                emptyMember:
-                  value: { error: 'Each party member needs a first name, a last name or a mobile number' }
+                memberWithoutName:
+                  value: { error: 'Each party member needs a first name and a last name' }
+                longMemberName:
+                  value: { error: 'Party member names must be at most 100 characters' }
                 badMemberPhone:
                   value: { error: 'Mobile number is not valid' }
         '409':
@@ -2104,6 +2123,109 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: 'The hike is already completed'
+
+  /api/hikes/{id}/party:
+    put:
+      tags: [hikes]
+      summary: Give or change the party of a hike before it starts (MH-23)
+      description: >
+        Hikers only, and only the hiker who registered the hike: another
+        hiker's hike answers 404, as an unknown one. The body replaces the
+        whole party: the size and the members saved before are removed and the
+        new ones saved, together or not at all; `partySize: null` (with no
+        members) removes the party. Same rules and 400 messages as the party
+        of `POST /api/hikes`. Allowed only until the hike starts (MH-23
+        clarification): from its departure time (included), or once the hike
+        is completed or cancelled, the answer is 409 and nothing changes.
+      operationId: updateHikeParty
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartyUpdate'
+            examples:
+              party:
+                summary: Party of 4, two members known, one with a mobile number
+                value:
+                  partySize: 4
+                  partyMembers:
+                    - { firstName: Anna, lastName: Bianchi }
+                    - { firstName: Luca, lastName: Verdi, phone: '+39 347 222 1111' }
+              sizeOnly:
+                summary: Only the party size
+                value: { partySize: 3, partyMembers: [] }
+              noParty:
+                summary: Remove the party
+                value: { partySize: null, partyMembers: [] }
+      responses:
+        '200':
+          description: The hike with its new party (still `planned`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Hike'
+        '400':
+          description: >
+            `id` in the path is not a positive integer, a body that is not an
+            object or without `partySize` or `partyMembers` (both required,
+            `PartyUpdate`), or an invalid party (the party rules and messages
+            of `POST /api/hikes`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                badId:
+                  value: { error: 'id must be a positive integer' }
+                missingKeys:
+                  value: { error: 'partySize and partyMembers are required' }
+                badPartySize:
+                  value: { error: 'partySize must be a whole number of at least 1' }
+                membersWithoutSize:
+                  value: { error: 'partyMembers need a partySize' }
+                tooManyMembers:
+                  value: { error: 'Too many party members for the party size' }
+                memberWithoutName:
+                  value: { error: 'Each party member needs a first name and a last name' }
+                badMemberPhone:
+                  value: { error: 'Mobile number is not valid' }
+        '401':
+          description: Not logged in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Logged in but not a hiker (employee or warden)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'Only hikers can change the party of a hike'
+        '404':
+          description: Unknown hike, or a hike of another hiker
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'Hike not found'
+        '409':
+          description: >
+            The hike has already started (now is at or after its departure),
+            or it is completed or cancelled: the party is not changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'The hike has already started'
 
   /api/staff/hikes/active:
     get:
@@ -3206,29 +3328,55 @@ components:
           items:
             $ref: '#/components/schemas/PartyMember'
 
+    PartyUpdate:
+      type: object
+      description: >
+        The whole party of a hike (MH-23), replacing the one saved: same rules
+        as `partySize` and `partyMembers` of `NewHike`. `partySize: null`
+        removes the party (no size and no members).
+      required: [partySize, partyMembers]
+      properties:
+        partySize:
+          type: integer
+          nullable: true
+          description: >
+            How many people go on the hike, the hiker included; at least 1.
+            `null` = no party.
+          minimum: 1
+          example: 4
+        partyMembers:
+          type: array
+          description: >
+            The known members, at most `partySize - 1`, in the order given;
+            possibly empty, and empty when `partySize` is `null`.
+          items:
+            $ref: '#/components/schemas/PartyMember'
+
     PartyMember:
       type: object
       description: >
-        A member of a hike party (MH-23), the hiker excluded. Every field is
-        optional, but at least one is given and not empty (PO issue #58:
-        partial details); in the answers a missing value is `null`.
+        A known member of a hike party (MH-23), the hiker excluded: first name
+        and last name are required, the mobile number is optional (MH-23
+        clarification; PO issue #58: not all members need to be known). In the
+        answers a missing mobile number is `null`.
+      required: [firstName, lastName]
       properties:
         firstName:
           type: string
-          nullable: true
-          description: Trimmed, at most 100 characters.
+          minLength: 1
+          description: Trimmed, not empty, at most 100 characters.
           example: Anna
         lastName:
           type: string
-          nullable: true
-          description: Trimmed, at most 100 characters.
+          minLength: 1
+          description: Trimmed, not empty, at most 100 characters.
           example: Bianchi
         phone:
           type: string
           nullable: true
           description: >
-            A mobile number, checked as the hiker's own; the answers give it in
-            E.164 format.
+            Optional mobile number, checked as the hiker's own; absent, `null`
+            or empty = not given. The answers give it in E.164 format.
           example: '+393472221111'
 
     Hike:
@@ -3277,18 +3425,20 @@ components:
         partySize:
           type: integer
           nullable: true
-          description: The party size given at the registration (MH-23), the hiker included; `null` when not given.
+          description: >
+            The party size (MH-23), given at the registration or changed later
+            before the departure, the hiker included; `null` when not given.
           example: 4
         partyMembers:
           type: array
           description: >
-            The members given at the registration (MH-23), in that order, each
-            field `null` when not given; `[]` when none.
+            The known party members (MH-23), in the order given, `phone`
+            `null` when not given; `[]` when none.
           items:
             $ref: '#/components/schemas/PartyMember'
           example:
             - { firstName: Anna, lastName: Bianchi, phone: null }
-            - { firstName: Luca, lastName: null, phone: '+393472221111' }
+            - { firstName: Luca, lastName: Verdi, phone: '+393472221111' }
         state:
           type: string
           enum: [planned, inProgress, completed]
