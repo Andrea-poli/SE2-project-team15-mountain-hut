@@ -1,5 +1,6 @@
-// Slot creation, copy of a week (MH-09) and time-derived slot state.
+// Slot creation, copy of a week (MH-09), time-derived slot state and occupancy (MH-12).
 import { now } from '../clock.js';
+import * as bookingDao from '../dao/bookingDao.js';
 import { getDb } from '../dao/db.js';
 import * as slotDao from '../dao/slotDao.js';
 import { withTransaction } from '../dao/transaction.js';
@@ -32,6 +33,29 @@ export function hasStarted(slot, current = now()) {
   const [hours, minutes] = slot.startTime.split(':').map(Number);
   const start = new Date(year, month - 1, day, hours, minutes);
   return start.getTime() <= current.getTime();
+}
+
+/**
+ * The slots with their occupancy (MH-12): bookedSeats and freeSeats for each table and for the whole slot, from
+ * the confirmed bookings only (a cancelled booking frees its seats), past slots included. One query for all the
+ * slots. Almost full and full are decided by the client from the two numbers (openapi.yaml, "Occupancy").
+ * @param {object[]} slots as slotDao returns them
+ * @returns {Promise<object[]>} the same slots, in the same order, with bookedSeats and freeSeats added
+ */
+export async function withOccupancy(slots) {
+  const allocations = await bookingDao.allocationsForSlots(
+    await getDb(),
+    slots.map((slot) => slot.id),
+  );
+  const booked = new Map(allocations.map(({ slotTableId, seats }) => [slotTableId, seats]));
+  return slots.map((slot) => {
+    const tables = slot.tables.map((table) => {
+      const bookedSeats = booked.get(table.id) ?? 0;
+      return { ...table, bookedSeats, freeSeats: table.seats - bookedSeats };
+    });
+    const sum = (key) => tables.reduce((total, table) => total + table[key], 0);
+    return { ...slot, bookedSeats: sum('bookedSeats'), freeSeats: sum('freeSeats'), tables };
+  });
 }
 
 function validateNewSlot(slot) {

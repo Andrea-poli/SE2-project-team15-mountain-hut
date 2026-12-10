@@ -65,9 +65,11 @@ const slot = (over) => ({
   label: 'Dinner',
   status: 'open',
   past: false,
+  bookedSeats: 0,
+  freeSeats: 10,
   tables: [
-    { id: 11, name: 'T1', seats: 4 },
-    { id: 12, name: 'T2', seats: 6 },
+    { id: 11, name: 'T1', seats: 4, bookedSeats: 0, freeSeats: 4 },
+    { id: 12, name: 'T2', seats: 6, bookedSeats: 0, freeSeats: 6 },
   ],
   ...over,
 });
@@ -115,18 +117,20 @@ describe('SlotsWeekPage (MH-02 FE1)', () => {
     expect(within(mon).getByText('No slots')).toBeInTheDocument();
   });
 
-  it('W4: a slot opens in place and shows its tables', async () => {
+  // MH-12 (review of PR #127): the tables are in the "Tables and seats" dialog of the open card.
+  it('W4: a slot opens in place and shows its tables in "Tables and seats"', async () => {
     vi.mocked(slotsApi.listSlots).mockResolvedValue([slot()]);
     renderWeek();
     const button = await screen.findByRole('button', { name: /Dinner/ });
     expect(button).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText(/T2/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tables and seats' })).not.toBeInTheDocument();
 
     await userEvent.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'true');
-    const wed = days()[2];
-    expect(within(wed).getByText(/T1/)).toHaveTextContent(/T1\D+4 seats?\b/);
-    expect(within(wed).getByText(/T2/)).toHaveTextContent(/T2\D+6 seats?\b/);
+    await userEvent.click(within(days()[2]).getByRole('button', { name: 'Tables and seats' }));
+    const dialog = await screen.findByRole('dialog', { name: /Tables and seats/ });
+    expect(within(dialog).getByText('T1').closest('li')).toHaveTextContent('4 seats');
+    expect(within(dialog).getByText('T2').closest('li')).toHaveTextContent('6 seats');
   });
 
   it('W5: the arrows load the previous and the next week', async () => {

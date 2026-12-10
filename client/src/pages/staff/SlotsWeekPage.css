@@ -73,7 +73,13 @@
   padding-right: 1.5rem;
 }
 
-.mh-slot-card-past {  
+/* Buttons of the open card (Tables and seats, View / Add menu): never wider than the card, the text wraps in the
+   narrow columns of the 7-day layout (review of PR #127). */
+.mh-slot-card-actions {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mh-slot-card-past {
   border-style: dashed;  
 }  
 

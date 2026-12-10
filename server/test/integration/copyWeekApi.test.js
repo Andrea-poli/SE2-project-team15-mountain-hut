@@ -104,9 +104,11 @@ describe('POST /api/slots/copy-week – 201', () => {
         status: 'open',
         past: false,
         menu: null,
+        bookedSeats: 0,
+        freeSeats: 10,
         tables: [
-          { id: expect.any(Number), name: 'T1', seats: 4 },
-          { id: expect.any(Number), name: 'T2', seats: 6 },
+          { id: expect.any(Number), name: 'T1', seats: 4, bookedSeats: 0, freeSeats: 4 },
+          { id: expect.any(Number), name: 'T2', seats: 6, bookedSeats: 0, freeSeats: 6 },
         ],
       },
     ]);

@@ -80,15 +80,19 @@ test.describe('Copy week (staff)', () => {
     const copies = await slotsOf(page, target.monday, target.sunday);
     expect(copies.map((slot) => copyShape(slot))).toEqual(source.map((slot) => copyShape(slot, target.shiftDays)));
 
-    // And on screen: Monday's lunch opens with its tables.
+    // And on screen: Monday's lunch opens, and "Tables and seats" shows its tables (MH-12, review of PR #127).
     const monday = page.getByRole('region').filter({ has: page.getByRole('heading', { name: /^Mon/ }) });
     const lunch = monday.getByRole('button', { name: /Lunch/ });
     await lunch.click();
     await expect(lunch).toHaveAttribute('aria-expanded', 'true');
+    await monday.getByRole('button', { name: 'Tables and seats' }).click();
+    const tables = page.getByRole('dialog', { name: /Tables and seats/ });
     const lunchTables = copies.find((slot) => slot.date === target.monday && slot.label === 'Lunch').tables;
     for (const table of lunchTables) {
-      await expect(monday.getByText(new RegExp(`${table.name}\\D+${table.seats} seats?`))).toBeVisible();
+      const row = tables.getByRole('listitem').filter({ has: page.getByText(table.name, { exact: true }) });
+      await expect(row).toContainText(new RegExp(`${table.seats} seats?`));
     }
+    await tables.getByRole('button', { name: 'Close', exact: true }).last().click(); // the footer button, not the ×
     await expectAccessible(page);
     await expectNoHorizontalScroll(page);
   });

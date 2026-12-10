@@ -5,6 +5,7 @@
 // on the fixed E2E day. Seed facts used
 // (seed.js, today = E2E_NOW = Mon 2 Nov 2026): employee@example.com / employeepass, hiker@example.com /
 // hikerpass; every day has "Lunch" 12:00–14:00 and "Dinner – 1st turn" 19:00–20:30.
+import { animationsDone } from './helpers/animations.js';
 import { expectAccessible } from './helpers/axe.js';
 import { expect, test } from './helpers/clock.js';
 import { expectNoHorizontalScroll } from './helpers/layout.js';
@@ -31,7 +32,16 @@ test.describe('Staff slots (employee)', () => {
     const dinner = today.getByRole('button', { name: /Dinner – 1st turn/ });
     await dinner.click();
     await expect(dinner).toHaveAttribute('aria-expanded', 'true');
-    await expect(today.getByText(/T5\D+8 seats?/)).toBeVisible(); // a table row: only there when open
+
+    // MH-12: the tables are in the "Tables and seats" dialog of the open card (review of PR #127).
+    await today.getByRole('button', { name: 'Tables and seats' }).click();
+    const tables = page.getByRole('dialog', { name: /Tables and seats/ });
+    await expect(tables.getByRole('listitem').filter({ hasText: 'T5' })).toContainText('8 seats');
+    await animationsDone(page); // the dialog fades in: axe must see its final colours
+    await expectAccessible(page);
+    await expectNoHorizontalScroll(page);
+    await tables.getByRole('button', { name: 'Close', exact: true }).last().click(); // the footer button, not the ×
+    await expect(tables).toBeHidden();
 
     await expectAccessible(page);
     await expectNoHorizontalScroll(page);
@@ -70,8 +80,12 @@ test.describe('Staff slots (employee)', () => {
     await expect(tea).toContainText('26 seats');
     await tea.click();
     await expect(tea).toHaveAttribute('aria-expanded', 'true');
+    await wed.getByRole('button', { name: 'Tables and seats' }).click();
+    const tables = page.getByRole('dialog', { name: /Tables and seats/ });
     for (const [name, seats] of [['T1', 4], ['T2', 4], ['T3', 4], ['T4', 6], ['T5', 8]]) {
-      await expect(wed.getByText(new RegExp(`^${name}\\D+${seats} seats$`))).toBeVisible();
+      const row = tables.getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) });
+      await expect(row).toContainText(`${seats} seats`);
+      await expect(row).toContainText(`0 booked · ${seats} free`); // a new slot has no bookings (MH-12)
     }
   });
 
