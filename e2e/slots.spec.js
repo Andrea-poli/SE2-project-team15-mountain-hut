@@ -5,6 +5,7 @@
 // on the fixed E2E day. Seed facts used
 // (seed.js, today = E2E_NOW = Mon 2 Nov 2026): employee@example.com / employeepass, hiker@example.com /
 // hikerpass; every day has "Lunch" 12:00–14:00 and "Dinner – 1st turn" 19:00–20:30.
+import { animationsDone } from './helpers/animations.js';
 import { expectAccessible } from './helpers/axe.js';
 import { expect, test } from './helpers/clock.js';
 import { expectNoHorizontalScroll } from './helpers/layout.js';
@@ -36,6 +37,7 @@ test.describe('Staff slots (employee)', () => {
     await today.getByRole('button', { name: 'Tables and seats' }).click();
     const tables = page.getByRole('dialog', { name: /Tables and seats/ });
     await expect(tables.getByRole('listitem').filter({ hasText: 'T5' })).toContainText('8 seats');
+    await animationsDone(page); // the dialog fades in: axe must see its final colours
     await expectAccessible(page);
     await expectNoHorizontalScroll(page);
     await tables.getByRole('button', { name: 'Close', exact: true }).last().click(); // the footer button, not the ×
