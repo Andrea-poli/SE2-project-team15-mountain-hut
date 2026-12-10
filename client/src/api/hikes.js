@@ -1,6 +1,6 @@
 // Hikes (openapi.yaml, tag hikes) – MH-20.
-//   POST /api/hikes {destination, route, passagePoints?, departureAt, expectedReturnAt}
-//     → 201 Hike | 400 | 401 | 403
+//   POST /api/hikes {destination, route, passagePoints?, departureAt, expectedReturnAt, partySize?, partyMembers?}
+//     → 201 Hike | 400 | 401 | 403 | 409 overlap   (the party is optional – MH-23)
 //   GET  /api/hikes
 //     → 200 Hike[] | 401 | 403
 //   POST /api/hikes/{id}/complete – MH-22

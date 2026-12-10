@@ -17,6 +17,8 @@
 //      that field; a 409 (the hike overlaps another of the hiker's hikes, PO issue #62) goes on Departure with the
 //      server message; any other refusal → role=alert with the server message.
 //  R6  With something typed, reloading or closing the tab asks first (the browser's own prompt).
+//  R7  Party (MH-23): lowering the number of people below the members already added shows "Too many members" on
+//      the number at once, without submit, and keeps every member; raising the number or removing a member clears it.
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -417,5 +419,51 @@ describe('R6 unsaved changes', () => {
 
     await userEvent.type(field.destination(), 'L');
     expect(leaveAsks()).toBe(true);
+  });
+});
+
+describe('R7 party: too many members for the number of people', () => {
+  const partySize = () => screen.getByLabelText('Number of people, you included');
+  const memberFirstNames = () => screen.queryAllByLabelText(/^Member \d First name$/);
+  const TOO_MANY = 'Too many members: with 2 people you can add at most 1';
+
+  /** Number 3 and two members added, then the number lowered to 2. */
+  async function lowerBelowMembers() {
+    await renderRegister();
+    await userEvent.type(partySize(), '3');
+    await userEvent.click(screen.getByRole('button', { name: 'Add member' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add member' }));
+    await userEvent.clear(partySize());
+    await userEvent.type(partySize(), '2');
+  }
+
+  it('shows the error on the number as soon as it is lowered, without submit, and keeps both members', async () => {
+    await lowerBelowMembers();
+
+    expect(partySize()).toHaveAttribute('aria-invalid', 'true');
+    expect(errorOf(partySize())).toHaveTextContent(TOO_MANY);
+    expect(memberFirstNames()).toHaveLength(2);
+    expect(hikesApi.registerHike).not.toHaveBeenCalled();
+  });
+
+  it('clears the error when the number is raised again', async () => {
+    await lowerBelowMembers();
+
+    await userEvent.clear(partySize());
+    await userEvent.type(partySize(), '3');
+
+    expect(partySize()).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText(TOO_MANY)).not.toBeInTheDocument();
+    expect(memberFirstNames()).toHaveLength(2);
+  });
+
+  it('clears the error when a member is removed instead', async () => {
+    await lowerBelowMembers();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove member 2' }));
+
+    expect(partySize()).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText(TOO_MANY)).not.toBeInTheDocument();
+    expect(memberFirstNames()).toHaveLength(1);
   });
 });
