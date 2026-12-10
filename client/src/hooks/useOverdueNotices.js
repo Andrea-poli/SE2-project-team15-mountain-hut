@@ -1,14 +1,17 @@
-// MH-24 FE1/FE3 – what the staff popups show, from GET /api/staff/hikes/overdue: read at mount, then every minute.
+// MH-24 FE1 – what the staff popups show, from GET /api/staff/hikes/overdue: read at mount, then every minute.
 // - Overdue (FE1): the overdue hikes not dismissed at their current level. "Dismiss" hides a hike until its
 //   overdue.level grows (openapi.yaml, "Overdue hikers"); the hikes dismissed before are only counted.
-// - Back safely (FE3): the overdue hikes whose hiker has confirmed the safe arrival, each shown once.
+// - Back safely (FE1): the overdue hikes whose hiker has confirmed the safe arrival, each shown once.
 // Kept in sessionStorage per user, so a reload keeps the dismissals and the returns not seen yet; another staff
 // member on the same computer starts empty (the layout forgets a user's notices at logout). A new tab starts empty
 // too, and shows every overdue hike again: intended. A failed read changes nothing.
+// After every applied read but the first one after mount, the window gets OVERDUE_READ_EVENT, so a page showing the
+// hikes (Active hikes) reads them again on the same timer, once a minute.
 import { useCallback, useEffect, useState } from 'react';
 import { listOverdueHikes } from '../api/staff.js';
 
 const READ_EVERY_MS = 60_000;
+export const OVERDUE_READ_EVENT = 'mh-overdue-read';
 const EMPTY = { dismissed: {}, previous: [], returned: [] };
 
 const storageKey = (userId) => `mh-overdue-${userId}`;
@@ -81,9 +84,24 @@ export function useOverdueNotices(userId) {
 
   useEffect(() => {
     let cancelled = false; // after logout (or unmount) a late answer is dropped, so nothing is saved again
+    // Each read gets the next number and only an answer newer than the last one applied is used: an older answer
+    // arriving after a newer one would bring back a hike that has already returned, and its "back safely" notice
+    // would be shown twice.
+    let lastSent = 0;
+    let lastApplied = 0;
+    // No event for the first applied read: a page reads its own list when it opens.
+    let firstApplied = true;
     function read() {
+      lastSent += 1;
+      const sequence = lastSent;
       listOverdueHikes().then(
-        (hikes) => !cancelled && setNotices((current) => afterRead(current, hikes)),
+        (hikes) => {
+          if (cancelled || sequence <= lastApplied) return;
+          lastApplied = sequence;
+          setNotices((current) => afterRead(current, hikes));
+          if (!firstApplied) window.dispatchEvent(new Event(OVERDUE_READ_EVENT));
+          firstApplied = false;
+        },
         // A failed read keeps the last notices, silently: a hike is never taken for back because of an error.
         () => {},
       );

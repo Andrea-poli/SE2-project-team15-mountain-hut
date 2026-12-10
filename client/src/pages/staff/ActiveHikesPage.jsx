@@ -2,9 +2,10 @@
 // server's order (earliest expected return first): who is out, where, and how to reach them or their
 // emergency contact. "Refresh" reads the list again without reloading the page; the list on screen stays
 // until the new one arrives, and stays also when the refresh fails (with the error above it).
-// MH-24 FE2 (mockup UI-8): an overdue hike (2 hours or more after the expected return, `overdue` from the server)
+// MH-24 FE2: an overdue hike (2 hours or more after the expected return, `overdue` from the server)
 // has a danger border and a badge next to the name, in words too: "Overdue 3 h", "· warden emailed" once the
 // warden was emailed at the current level. The server lists the overdue hikes first.
+// The list is read again silently after every overdue read of the popup (once a minute, hooks/useOverdueNotices.js).
 import {
   CalendarDays,
   Clock,
@@ -23,6 +24,7 @@ import { listActiveHikes } from '../../api/staff.js';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
 import Loading from '../../components/Loading.jsx';
 import RefreshControl from '../../components/RefreshControl.jsx';
+import { OVERDUE_READ_EVENT } from '../../hooks/useOverdueNotices.js';
 import { formatDateTime } from '../../utils/format.js';
 import './ActiveHikesPage.css';
 
@@ -134,13 +136,15 @@ export default function ActiveHikesPage() {
   const [list, setList] = useState(null); // { hikes, updatedAt } of the last read that worked
   const [error, setError] = useState(null); // the last read failed
   const [loading, setLoading] = useState(true);
-  // Each "Refresh" changes it, and the effect reads the list again.
+  // Each "Refresh" and each overdue read of the popup changes it, and the effect reads the list again.
   const [reads, setReads] = useState(0);
   const refreshRef = useRef(null);
   // The disabled button loses the focus while loading: it gets it back after a refresh.
   const refocus = useRef(false);
 
   useEffect(() => {
+    // A newer read (Refresh or the popup's overdue read) cancels this one, so an older answer never replaces a
+    // newer one.
     let cancelled = false;
     listActiveHikes()
       .then(
@@ -163,6 +167,15 @@ export default function ActiveHikesPage() {
       refreshRef.current?.focus();
     }
   }, [loading]);
+
+  // Every overdue read of the popup (once a minute) reads the list again: new hikes, returns and overdue changes
+  // show without "Refresh". Silently: no "Refreshing…", the focus stays where it is, the list on screen stays until
+  // the new one arrives or when the read fails (with the error above it).
+  useEffect(() => {
+    const readAgain = () => setReads((count) => count + 1);
+    window.addEventListener(OVERDUE_READ_EVENT, readAgain);
+    return () => window.removeEventListener(OVERDUE_READ_EVENT, readAgain);
+  }, []);
 
   function refresh() {
     refocus.current = true;

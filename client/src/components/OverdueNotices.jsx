@@ -1,4 +1,4 @@
-// MH-24 FE1/FE3 – the popups of the staff pages: "Hiker overdue" (mockup UI-7) and "Hiker back safely" (PO
+// MH-24 FE1 – the popups of the staff pages: "Hiker overdue" and "Hiker back safely" (PO
 // clarification). Mounted once in PageLayout, which stays mounted across the pages; it reads /overdue only for
 // staff (employee, warden), never for guests and hikers. One dialog at a time: the returns first, then the overdue
 // hikes. What is shown, dismissed and remembered: hooks/useOverdueNotices.js.
