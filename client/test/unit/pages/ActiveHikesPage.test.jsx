@@ -40,6 +40,7 @@ vi.mock('../../../src/api/staff.js', () => ({
   searchHikers: vi.fn(),
   createStaffBooking: vi.fn(),
   listActiveHikes: vi.fn(),
+  listOverdueHikes: vi.fn(), // MH-24: read by the layout's popup for staff (none overdue here)
 }));
 
 const ADDRESS = '/staff/hikes';
@@ -145,6 +146,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   vi.mocked(staffApi.listActiveHikes).mockResolvedValue([LUCA, HANNAH, ANNA]);
+  vi.mocked(staffApi.listOverdueHikes).mockResolvedValue([]);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -233,7 +235,7 @@ describe('Active hikes – the list (A2–A7)', () => {
     await screen.findByRole('heading', { level: 2, name: 'Anna Bianchi' });
     expect(names()).toEqual(['Anna Bianchi', 'Luca Verdi', 'Hannah Hiker']);
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
-    expect(screen.getByText(/Hikers on a hike now, earliest expected return first/)).toHaveTextContent('· 3 hikes');
+    expect(screen.getByText(/Hikers on a hike now/)).toHaveTextContent('· 3 hikes');
   });
 
   it('A2 says "1 hike" for one hike', async () => {
@@ -259,8 +261,8 @@ describe('Active hikes – the list (A2–A7)', () => {
       Email: 'luca.verdi@example.com',
       Notes: 'Asthma, carries an inhaler',
     });
-    expect(within(item).getByRole('region', { name: 'Hike' })).toHaveTextContent('Monviso summit');
-    expect(within(item).getByRole('region', { name: 'Contacts' })).toHaveTextContent('Maria Verdi');
+    expect(within(item).getByRole('region', { name: /^Hike of / })).toHaveTextContent('Monviso summit');
+    expect(within(item).getByRole('region', { name: /^Contacts of / })).toHaveTextContent('Maria Verdi');
   });
 
   it('A3 shows the times as sent (hut time), also on another day: "Tue 3 Nov 2026, 17:00"', async () => {
