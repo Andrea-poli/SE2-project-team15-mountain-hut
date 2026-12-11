@@ -53,6 +53,8 @@ describe('completeHike', () => {
       passagePoints: null,
       departureAt: '2026-11-02T08:00',
       expectedReturnAt: '2026-11-02T15:00',
+      partySize: null,
+      partyMembers: [],
       state: 'completed',
       cancelled: false,
       completedAt: '2026-11-02T09:00:00.000Z',
