@@ -13,6 +13,7 @@ import {
   overlaps,
   registerHike,
   toHike,
+  updateParty,
   validateNewHike,
 } from '../../../src/services/hikeService.js';
 import * as userDao from '../../../src/dao/userDao.js';
@@ -163,7 +164,7 @@ describe('isCancelled', () => {
 
 describe('toHike', () => {
   it('gives the Hike of the contract: the state added, hikerId left out', () => {
-    const saved = { id: 3, hikerId: 8, ...HIKE, completedAt: null, createdAt: '2026-11-02T09:00:00.000Z' };
+    const saved = { id: 3, hikerId: 8, ...HIKE, ...NO_PARTY, completedAt: null, createdAt: '2026-11-02T09:00:00.000Z' };
 
     expect(toHike(saved, NOW)).toEqual({
       id: 3,
@@ -250,5 +251,14 @@ describe('registerHike and listMyHikes', () => {
     await hikeDao.complete(await getDb(), first.id, '2026-11-02T09:00:00.000Z'); // cancelled
 
     await expect(registerHike(hiker, HIKE)).resolves.toMatchObject({ state: 'planned' });
+  });
+
+  it('refuses with 409 a new party for a cancelled hike, and keeps the old one', async () => {
+    const hike = await registerHike(hiker, { ...HIKE, partySize: 2 });
+    await hikeDao.complete(await getDb(), hike.id, '2026-11-02T09:00:00.000Z'); // cancelled
+
+    await expect(updateParty(hiker, hike.id, NO_PARTY))
+      .rejects.toMatchObject({ status: 409, message: MESSAGES.alreadyCompleted });
+    expect((await hikeDao.findById(await getDb(), hike.id)).partySize).toBe(2);
   });
 });
