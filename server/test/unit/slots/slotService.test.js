@@ -1,6 +1,7 @@
 // MH-02 BT1 – unit tests of services/slotService.js: hasStarted and the rules of createSlot, with a fixed
 // clock and the temporary DB of setupTestDb.js. The checks on the body format (date, times, label) are in
 // routes/slots.js, so they are tested by the integration tests (test/integration/slotsApi.test.js).
+// I1T: the optional menu of createSlot (issue #123), checked with the rules of setSlotMenu (MH-10).
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setNow } from '../../../src/clock.js';
 import { getDb } from '../../../src/dao/db.js';
@@ -258,5 +259,44 @@ describe('createSlot', () => {
   it('saves nothing when a rule refuses the slot', async () => {
     await expect(createSlot(newSlot({ tables: [] }))).rejects.toMatchObject({ status: 400 });
     expect(await slotCount()).toBe(0);
+  });
+
+  // I1 (issue #123): the menu given with the slot follows the rules of setSlotMenu (MH-10).
+  describe('menu (I1)', () => {
+    it('saves the menu without the spaces around it, together with the slot', async () => {
+      const created = await createSlot(newSlot({ menu: '  **Polenta**\n- Soup  \n\n' }));
+
+      expect(created.menu).toBe('**Polenta**\n- Soup');
+      expect(await slotDao.findById(db, created.id)).toEqual(created);
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['null', null],
+      ['empty', ''],
+      ['only spaces and line breaks', ' \n\t '],
+    ])('saves no menu (null) when it is %s', async (_case, menu) => {
+      expect((await createSlot(newSlot({ menu }))).menu).toBeNull();
+    });
+
+    it('accepts 2000 characters after trimming and refuses 2001 with 400', async () => {
+      const created = await createSlot(newSlot({ menu: ` ${'a'.repeat(2000)} ` }));
+      expect(created.menu).toHaveLength(2000);
+
+      await expect(createSlot(newSlot({ date: '2026-11-04', menu: 'a'.repeat(2001) }))).rejects.toMatchObject({
+        status: 400,
+        message: 'The menu cannot exceed 2000 characters',
+      });
+      expect(await slotCount()).toBe(1);
+    });
+
+    it.each([[42], [false], [['Polenta']], [{ text: 'Polenta' }]])(
+      'refuses a menu that is not a text or null (%j) with 400 and saves nothing',
+      async (menu) => {
+        await expect(createSlot(newSlot({ menu }))).rejects.toMatchObject({ status: 400 });
+        expect(await slotCount()).toBe(0);
+        expect(await tableCount()).toBe(0);
+      },
+    );
   });
 });
