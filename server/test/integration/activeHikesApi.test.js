@@ -117,6 +117,7 @@ describe('GET /api/staff/hikes/active – 200', () => {
         cancelled: false,
         completedAt: null,
         createdAt: '2026-11-01T18:05:12.000Z',
+        overdue: null,
         hiker: {
           id: luca.id,
           firstName: 'Luca',

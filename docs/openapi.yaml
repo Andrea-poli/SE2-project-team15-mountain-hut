@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mountain Hut API
-  version: 0.4.0
+  version: 0.4.1
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -125,6 +125,12 @@ info:
       level really emailed. Every staff page shows a popup for
       the overdue hikes (`GET /api/staff/hikes/overdue`, checked every minute
       by the client); dismissing it hides it until the next level (client).
+      When the hiker confirms the safe arrival after the warden was emailed,
+      the alerts stop, the wardens get a "hiker returned" email and the staff
+      pages show a popup (PO issue #69): the client sees that a hike with
+      `lastEmailedLevel` not `null` has left the overdue list. If that email
+      cannot be sent the safe arrival stays valid: the error is logged and
+      the email is not tried again.
       A cancelled hike never becomes active, so it is never overdue.
     * **Occupancy (MH-12)** - every slot and every table of the staff answers
       (`Slot`) has `bookedSeats` (seats of the confirmed bookings, cancelled
@@ -143,6 +149,10 @@ info:
       change is emailed to the hiker (PO issue #60), except temporary hikers,
       who have no email. No staff endpoint deletes a booking: only the warden
       does (MH-15, PO issue #60).
+
+    Version 0.4.1 (MH-24, PO issue #69) adds the "hiker returned" email to
+    the wardens and popup of the staff pages, when a hiker the warden was
+    alerted about is back. No endpoint changes.
 
     Version 0.4.0 (Sprint 4, U1) adds MH-12 (occupancy in every `Slot` and
     `SlotTable`), MH-13 (the reservations of a slot, the staff change of a
@@ -2049,7 +2059,9 @@ paths:
         #53), so it never becomes active. In both cases `completedAt` is set,
         and `cancelled` tells them apart: `true` when the hike was still
         `planned`, `false` for a safe arrival. Only a hike already
-        completed answers 409, and it keeps its first `completedAt`. Pending PO
+        completed answers 409, and it keeps its first `completedAt`. If the
+        warden was already emailed that the hiker was overdue (MH-24), every
+        warden gets a "hiker returned" email (PO issue #69). Pending PO
         (planning question 6): staff cannot complete a hike for the hiker for
         now.
       operationId: completeHike

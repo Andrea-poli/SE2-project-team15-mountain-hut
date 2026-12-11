@@ -158,3 +158,10 @@ export async function recordOverdueAlert(db, hikeId, level, recordedAt) {
   );
   return changes > 0;
 }
+
+/**
+ * True when at least one overdue level of the hike was recorded (MH-24), i.e. the warden has been alerted about it.
+ */
+export async function hasOverdueAlerts(db, hikeId) {
+  return Boolean(await db.get('SELECT 1 FROM overdue_alerts WHERE hike_id = ?', [hikeId]));
+}
