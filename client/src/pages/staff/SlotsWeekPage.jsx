@@ -9,6 +9,8 @@
 // (MenuViewDialog), whose "Edit menu" opens the editor (MenuEditorDialog); "Add menu" opens the editor directly.
 // Only slots not started yet can get or change a menu (PO, issue #59): past ones show it read-only.
 // The saved slot replaces the old one in the week, and a message says which slot changed.
+// MH-12 FE1 – every slot card shows its occupancy; "Tables and seats" on the open card shows the occupancy of each
+// table in a dialog (TablesDialog).
 import { CalendarDays, Copy, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Alert from 'react-bootstrap/Alert';
@@ -23,6 +25,7 @@ import MenuViewDialog from '../../components/MenuViewDialog.jsx';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
 import Loading from '../../components/Loading.jsx';
 import SlotCard from '../../components/SlotCard.jsx';
+import TablesDialog from '../../components/TablesDialog.jsx';
 import WeekNavigation from '../../components/WeekNavigation.jsx';
 import useWeekParam from '../../hooks/useWeekParam.js';
 import './SlotsWeekPage.css';
@@ -72,6 +75,8 @@ export default function SlotsWeekPage() {
   const [viewedSlot, setViewedSlot] = useState(null);
   const [menuSlot, setMenuSlot] = useState(null);
   const [menuMessage, setMenuMessage] = useState(null);
+  // MH-12: the slot whose tables and seats are shown in the dialog.
+  const [tablesSlot, setTablesSlot] = useState(null);
   const currentUrl = useRef(`${location.pathname}${location.search}`);
 
   // If a slot was just created, clear the state so that the success message is not shown again on page reload.
@@ -219,6 +224,7 @@ export default function SlotsWeekPage() {
       {menuSlot && (
         <MenuEditorDialog slot={menuSlot} onHide={() => setMenuSlot(null)} onSaved={handleMenuSaved} />
       )}
+      {tablesSlot && <TablesDialog slot={tablesSlot} onHide={() => setTablesSlot(null)} />}
 
       {menuMessage && (
         <Alert variant="success" dismissible role="status" onClose={() => setMenuMessage(null)}>
@@ -315,6 +321,7 @@ export default function SlotsWeekPage() {
                         onSelect={(selected) =>
                           setSelectedSlotId((current) => (current === selected.id ? null : selected.id))
                         }
+                        onViewTables={setTablesSlot}
                         onViewMenu={setViewedSlot}
                         onEditMenu={editMenu}
                       />

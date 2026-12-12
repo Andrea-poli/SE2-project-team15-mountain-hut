@@ -65,9 +65,11 @@ const slot = (over) => ({
   label: 'Dinner',
   status: 'open',
   past: false,
+  bookedSeats: 0,
+  freeSeats: 10,
   tables: [
-    { id: 11, name: 'T1', seats: 4 },
-    { id: 12, name: 'T2', seats: 6 },
+    { id: 11, name: 'T1', seats: 4, bookedSeats: 0, freeSeats: 4 },
+    { id: 12, name: 'T2', seats: 6, bookedSeats: 0, freeSeats: 6 },
   ],
   ...over,
 });
@@ -115,18 +117,63 @@ describe('SlotsWeekPage (MH-02 FE1)', () => {
     expect(within(mon).getByText('No slots')).toBeInTheDocument();
   });
 
-  it('W4: a slot opens in place and shows its tables', async () => {
-    vi.mocked(slotsApi.listSlots).mockResolvedValue([slot()]);
+  // MH-12 (review of PR #127): the tables are in the "Tables and seats" dialog of the open card.
+  it('W4: a slot opens in place and shows its tables in "Tables and seats"', async () => {
+    vi.mocked(slotsApi.listSlots).mockResolvedValue([slot({
+      bookedSeats: 8,
+      freeSeats: 2,
+      tables: [
+        { id: 11, name: 'T1', seats: 4, bookedSeats: 4, freeSeats: 0 },
+        { id: 12, name: 'T2', seats: 6, bookedSeats: 4, freeSeats: 2 },
+      ],
+    })]);
     renderWeek();
     const button = await screen.findByRole('button', { name: /Dinner/ });
     expect(button).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText(/T2/)).not.toBeInTheDocument();
+    expect(button).toHaveTextContent('8 booked · 2 free');
+    expect(button).toHaveTextContent('Almost full');
+    expect(screen.queryByRole('button', { name: 'Tables and seats' })).not.toBeInTheDocument();
 
     await userEvent.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'true');
-    const wed = days()[2];
-    expect(within(wed).getByText(/T1/)).toHaveTextContent(/T1\D+4 seats?\b/);
-    expect(within(wed).getByText(/T2/)).toHaveTextContent(/T2\D+6 seats?\b/);
+    await userEvent.click(within(days()[2]).getByRole('button', { name: 'Tables and seats' }));
+    const dialog = await screen.findByRole('dialog', { name: /Tables and seats/ });
+    expect(dialog).toHaveTextContent('8 booked · 2 free');
+    const table1 = within(dialog).getByText('T1').closest('li');
+    expect(table1).toHaveTextContent('4 seats');
+    expect(table1).toHaveTextContent('4 booked · 0 free');
+    expect(table1).toHaveTextContent('Full');
+    const table2 = within(dialog).getByText('T2').closest('li');
+    expect(table2).toHaveTextContent('6 seats');
+    expect(table2).toHaveTextContent('4 booked · 2 free');
+  });
+
+  it('W4: closing "Tables and seats" returns to the open slot card', async () => {
+    vi.mocked(slotsApi.listSlots).mockResolvedValue([slot()]);
+    renderWeek();
+    await userEvent.click(await screen.findByRole('button', { name: /Dinner/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Tables and seats' }));
+
+    const dialog = await screen.findByRole('dialog', { name: /Tables and seats/ });
+    await userEvent.click(within(dialog).getByText('Close', { exact: true }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Tables and seats/ })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Tables and seats' })).toBeInTheDocument();
+  });
+
+  it('W4: uses the singular seat label for a one-seat slot and table', async () => {
+    vi.mocked(slotsApi.listSlots).mockResolvedValue([slot({
+      bookedSeats: 0,
+      freeSeats: 1,
+      tables: [{ id: 11, name: 'Bar', seats: 1, bookedSeats: 0, freeSeats: 1 }],
+    })]);
+    renderWeek();
+    await userEvent.click(await screen.findByRole('button', { name: /Dinner/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Tables and seats' }));
+
+    const dialog = await screen.findByRole('dialog', { name: /Tables and seats/ });
+    expect(within(dialog).getAllByText('1 seat', { exact: true })).toHaveLength(2);
+    expect(within(dialog).queryByText('1 seats', { exact: true })).not.toBeInTheDocument();
   });
 
   it('W5: the arrows load the previous and the next week', async () => {

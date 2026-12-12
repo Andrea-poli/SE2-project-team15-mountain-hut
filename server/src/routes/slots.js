@@ -1,11 +1,19 @@
-// /api/slots – (MH-02) list and create slots with their tables, (MH-09) copy a week (employee, warden)
+// /api/slots – (MH-02) list and create slots with their tables, (MH-09) copy a week (employee, warden).
+// Every Slot answer has its occupancy (MH-12): bookedSeats and freeSeats for the slot and for each table.
 import { Router } from 'express';
 import { getDb } from '../dao/db.js';
 import { isValidDate, validateDateRange } from '../dateRange.js';
 import * as slotDao from '../dao/slotDao.js';
 import { requireRole } from '../middleware/auth.js';
 import { BadRequest } from '../errors.js';
-import { copyWeek, createSlot, hasStarted, listPreviousMenus, setSlotMenu } from '../services/slotService.js';
+import {
+  copyWeek,
+  createSlot,
+  hasStarted,
+  listPreviousMenus,
+  setSlotMenu,
+  withOccupancy,
+} from '../services/slotService.js';
 
 const router = Router();
 
@@ -35,12 +43,18 @@ function naturalTableOrder(tables) {
   );
 }
 
-function slotResponse(slot) {
-  return {
+/** The Slot of the contract: occupancy (MH-12), past, tables in natural name order. Same order as `slots`. */
+async function slotsResponse(slots) {
+  return (await withOccupancy(slots)).map((slot) => ({
     ...slot,
     past: hasStarted(slot),
     tables: naturalTableOrder(slot.tables),
-  };
+  }));
+}
+
+async function slotResponse(slot) {
+  const [response] = await slotsResponse([slot]);
+  return response;
 }
 
 // GET /api/slots?from=YYYY-MM-DD&to=YYYY-MM-DD → 200 [Slot] | 400
@@ -50,7 +64,7 @@ router.get('/', requireRole(['employee'], 'Staff only'), async (req, res) => {
   validateDateRange(from, to);
 
   const slots = await slotDao.findInRange(await getDb(), from, to);
-  return res.json(slots.map(slotResponse));
+  return res.json(await slotsResponse(slots));
 });
 
 // POST /api/slots { date, startTime, endTime, label, tables } → 201 Slot | 400 | 409
@@ -59,7 +73,7 @@ router.post('/', requireRole(['employee'], 'Staff only'), async (req, res) => {
   validateNewSlotBody(req.body);
 
   const slot = await createSlot(req.body);
-  return res.status(201).json(slotResponse(slot));
+  return res.status(201).json(await slotResponse(slot));
 });
 
 // POST /api/slots/copy-week { sourceWeek, targetWeek }
@@ -72,7 +86,11 @@ router.post('/copy-week', requireRole(['employee'], 'Staff only'), async (req, r
   if (!isValidDate(targetWeek)) throw new BadRequest('targetWeek must be a valid calendar date');
 
   const { created, replaced, skipped } = await copyWeek(sourceWeek, targetWeek);
-  return res.status(201).json({ created: created.map(slotResponse), replaced: replaced.map(slotResponse), skipped });
+  return res.status(201).json({
+    created: await slotsResponse(created),
+    replaced: await slotsResponse(replaced), // deleted, so no seats are booked any more
+    skipped,
+  });
 });
 
 // PUT /api/slots/:id/menu { menu } → 200 Slot | 400 | 401 | 403 | 404 | 409
@@ -83,7 +101,7 @@ router.put('/:id/menu', requireRole(['employee'], 'Staff only'), async (req, res
   }
 
   const slot = await setSlotMenu(Number(req.params.id), req.body?.menu);
-  return res.json(slotResponse(slot));
+  return res.json(await slotResponse(slot));
 });
 
 // GET /api/slots/menus?q=... → 200 [PreviousMenu] | 400 | 401 | 403

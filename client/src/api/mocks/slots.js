@@ -137,6 +137,30 @@ if (!mockSlotDefinitions.some((definition) => definition.day === currentDayOfWee
   );
 }
 
+// MH-12: seats booked at each table of the definitions above, in the same order (missing = none booked), so the
+// week view shows full, almost full and empty slots. The slots added for today have none.
+const BOOKED_SEATS = [
+  [4, 4, 2], // Monday breakfast: full
+  [6, 4, 4, 6, 3], // Monday lunch: 23 of 28, almost full
+  [2], // Tuesday lunch
+  [6, 4, 3], // Tuesday dinner: 13 of 16, almost full
+  [], // Wednesday dinner: empty
+  [], // Friday breakfast: empty
+  [4, 2], // Friday lunch
+  [8, 6, 1], // Friday dinner: full
+  [12], // Friday special event
+];
+
+/** Tables with their occupancy, and the slot's totals (bookedSeats, freeSeats), as GET /api/slots gives them. */
+function withOccupancy(tables, booked = []) {
+  const occupied = tables.map((table, index) => {
+    const bookedSeats = booked[index] ?? 0;
+    return { ...table, bookedSeats, freeSeats: table.seats - bookedSeats };
+  });
+  const sum = (key) => occupied.reduce((total, table) => total + table[key], 0);
+  return { bookedSeats: sum('bookedSeats'), freeSeats: sum('freeSeats'), tables: occupied };
+}
+
 const mockSlots = mockSlotDefinitions.map((definition, index) => {
   const date = toLocalIsoDate(addDays(currentWeekStart, definition.day));
   return {
@@ -148,11 +172,14 @@ const mockSlots = mockSlotDefinitions.map((definition, index) => {
     status: 'open',
     past: date < currentDate || (date === currentDate && definition.startTime <= currentTime),
     menu: definition.menu ?? null,
-    tables: definition.tables.map((table, tableIndex) => ({
-      id: index * 10 + tableIndex + 1,
-      name: table.name,
-      seats: table.seats,
-    })),
+    ...withOccupancy(
+      definition.tables.map((table, tableIndex) => ({
+        id: index * 10 + tableIndex + 1,
+        name: table.name,
+        seats: table.seats,
+      })),
+      BOOKED_SEATS[index],
+    ),
   };
 });
 
@@ -178,18 +205,15 @@ export async function createSlot(slot) {
     status: 'open',
     past: false,
     menu: null,
-    tables: slot.tables.map((table, index) => ({
-      ...table,
-      id: Date.now() + index,
-    })),
+    ...withOccupancy(slot.tables.map((table, index) => ({ ...table, id: Date.now() + index }))),
   };
   mockSlots.push(created);
   return created;
 }
 
-// Slots with a confirmed booking (the mock has no bookings): the Friday "special event" of the current week, so
-// copying a week into the current one answers 409 until that slot starts.
-const bookedSlotIds = new Set([9]);
+// Slots with a confirmed booking: the ones with booked seats (BOOKED_SEATS), so copying a week into the current
+// one answers 409 until they have all started.
+const bookedSlotIds = new Set(mockSlots.filter((slot) => slot.bookedSeats > 0).map((slot) => slot.id));
 
 // Mock of POST /api/slots/copy-week: same rules as the server. `sourceWeek` and `targetWeek` are any day of the
 // two weeks. The not-started slots of the target week are replaced (409 if one is booked); started ones are kept.
@@ -252,7 +276,9 @@ export async function copyWeek(sourceWeek, targetWeek) {
         status: 'open',
         past: false,
         menu: null, // menus are not copied (openapi: copy week)
-        tables: slot.tables.map((table, index) => ({ id: tableId + index + 1, name: table.name, seats: table.seats })),
+        ...withOccupancy( // bookings are not copied: every seat is free
+          slot.tables.map((table, index) => ({ id: tableId + index + 1, name: table.name, seats: table.seats })),
+        ),
       };
       mockSlots.push(copy);
       created.push(copy);
