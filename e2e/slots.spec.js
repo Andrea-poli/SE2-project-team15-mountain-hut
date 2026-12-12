@@ -30,13 +30,23 @@ test.describe('Staff slots (employee)', () => {
     await expect(today.getByRole('heading')).toContainText('Mon 2 Nov');
 
     const dinner = today.getByRole('button', { name: /Dinner – 1st turn/ });
+    const response = await page.request.get('/api/slots?from=2026-11-02&to=2026-11-02');
+    expect(response.ok()).toBe(true);
+    const todaySlots = await response.json();
+    const dinnerData = todaySlots.find((slot) => slot.label === 'Dinner – 1st turn');
+    expect(dinnerData).toBeDefined();
     await dinner.click();
     await expect(dinner).toHaveAttribute('aria-expanded', 'true');
 
     // MH-12: the tables are in the "Tables and seats" dialog of the open card (review of PR #127).
+    await expect(dinner).toContainText(`${dinnerData.bookedSeats} booked · ${dinnerData.freeSeats} free`);
     await today.getByRole('button', { name: 'Tables and seats' }).click();
     const tables = page.getByRole('dialog', { name: /Tables and seats/ });
-    await expect(tables.getByRole('listitem').filter({ hasText: 'T5' })).toContainText('8 seats');
+    await expect(tables).toContainText(`${dinnerData.bookedSeats} booked · ${dinnerData.freeSeats} free`);
+    const table5 = tables.getByRole('listitem').filter({ has: page.getByText('T5', { exact: true }) });
+    const table5Data = dinnerData.tables.find((table) => table.name === 'T5');
+    await expect(table5).toContainText('8 seats');
+    await expect(table5).toContainText(`${table5Data.bookedSeats} booked · ${table5Data.freeSeats} free`);
     await animationsDone(page); // the dialog fades in: axe must see its final colours
     await expectAccessible(page);
     await expectNoHorizontalScroll(page);
@@ -45,6 +55,63 @@ test.describe('Staff slots (employee)', () => {
 
     await expectAccessible(page);
     await expectNoHorizontalScroll(page);
+  });
+
+  test('shows a split booking once in the whole-slot and per-table occupancy', async ({ page }) => {
+    const tomorrow = page.getByRole('region').filter({
+      has: page.getByRole('heading', { name: /Tue 3 Nov/ }),
+    });
+    const dinner = tomorrow.getByRole('button', { name: /Dinner – 1st turn/ });
+    await expect(dinner).toContainText('12 booked · 12 free');
+    await dinner.click();
+    await tomorrow.getByRole('button', { name: 'Tables and seats' }).click();
+
+    const tables = page.getByRole('dialog', { name: /Tables and seats/ });
+    await expect(tables).toContainText('12 booked · 12 free');
+    const table1 = tables.getByRole('listitem').filter({ has: page.getByText('T1', { exact: true }) });
+    const table2 = tables.getByRole('listitem').filter({ has: page.getByText('T2', { exact: true }) });
+    const table5 = tables.getByRole('listitem').filter({ has: page.getByText('T5', { exact: true }) });
+    await expect(table1).toContainText('2 booked · 0 free');
+    await expect(table2).toContainText('2 booked · 2 free');
+    await expect(table5).toContainText('8 booked · 0 free');
+  });
+
+  test('shows almost-full and full occupancy at their seeded slot boundaries', async ({ page }) => {
+    const tomorrow = page.getByRole('region').filter({
+      has: page.getByRole('heading', { name: /Tue 3 Nov/ }),
+    });
+    const lunch = tomorrow.getByRole('button', { name: /^Lunch/ });
+    await expect(lunch).toContainText('25 booked · 1 free');
+    await expect(lunch).toContainText('Almost full');
+    await lunch.click();
+    await tomorrow.getByRole('button', { name: 'Tables and seats' }).click();
+    const lunchTables = page.getByRole('dialog', { name: /Tables and seats/ });
+    const table3 = lunchTables.getByRole('listitem').filter({ has: page.getByText('T3', { exact: true }) });
+    await expect(table3).toContainText('3 booked · 1 free');
+    await expect(table3).not.toContainText('Almost full');
+    await lunchTables.getByRole('button', { name: 'Close', exact: true }).last().click();
+
+    const thursday = page.getByRole('region').filter({
+      has: page.getByRole('heading', { name: /Thu 5 Nov/ }),
+    });
+    const dinner = thursday.getByRole('button', { name: /Dinner – 1st turn/ });
+    await expect(dinner).toContainText('24 booked · 0 free');
+    await expect(dinner).toContainText('Full');
+  });
+
+  test('does not count a cancelled booking in slot or table occupancy', async ({ page }) => {
+    const thursday = page.getByRole('region').filter({
+      has: page.getByRole('heading', { name: /Thu 5 Nov/ }),
+    });
+    const lunch = thursday.getByRole('button', { name: /^Lunch/ });
+    await expect(lunch).toContainText('13 booked · 13 free');
+    await lunch.click();
+    await thursday.getByRole('button', { name: 'Tables and seats' }).click();
+
+    const tables = page.getByRole('dialog', { name: /Tables and seats/ });
+    await expect(tables).toContainText('13 booked · 13 free');
+    const table1 = tables.getByRole('listitem').filter({ has: page.getByText('T1', { exact: true }) });
+    await expect(table1).toContainText('4 booked · 0 free');
   });
 
   test('creates a slot with the tables copied from another one', async ({ page }, testInfo) => {
@@ -82,6 +149,7 @@ test.describe('Staff slots (employee)', () => {
     await expect(tea).toHaveAttribute('aria-expanded', 'true');
     await wed.getByRole('button', { name: 'Tables and seats' }).click();
     const tables = page.getByRole('dialog', { name: /Tables and seats/ });
+    await expect(tables).toContainText('0 booked · 26 free');
     for (const [name, seats] of [['T1', 4], ['T2', 4], ['T3', 4], ['T4', 6], ['T5', 8]]) {
       const row = tables.getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) });
       await expect(row).toContainText(`${seats} seats`);
