@@ -67,13 +67,14 @@ export async function findInRange(db, from, to) {
  * Inserts a slot and its tables and returns it like findById.
  * Call it inside withTransaction (transaction.js), together with the overlap check of the service:
  * the slot and its tables are saved together or not at all.
+ * menu: the text to save as given (null = no menu, the default); the menu rules belong to the service.
  * @param {{ date: string, startTime: string, endTime: string, label: string,
- *           status?: 'open' | 'closed', tables: { name: string, seats: number }[] }} slot
+ *           status?: 'open' | 'closed', menu?: string | null, tables: { name: string, seats: number }[] }} slot
  */
-export async function create(db, { date, startTime, endTime, label, status = 'open', tables }) {
+export async function create(db, { date, startTime, endTime, label, status = 'open', menu = null, tables }) {
   const { lastID: slotId } = await db.run(
-    'INSERT INTO slots (date, start_time, end_time, label, status) VALUES (?, ?, ?, ?, ?)',
-    [date, startTime, endTime, label, status],
+    'INSERT INTO slots (date, start_time, end_time, label, status, menu) VALUES (?, ?, ?, ?, ?, ?)',
+    [date, startTime, endTime, label, status, menu],
   );
   for (const { name, seats } of tables) {
     await db.run('INSERT INTO slot_tables (slot_id, name, seats) VALUES (?, ?, ?)', [slotId, name, seats]);
