@@ -13,6 +13,7 @@ import {
   overlaps,
   registerHike,
   toHike,
+  updateParty,
   validateNewHike,
 } from '../../../src/services/hikeService.js';
 import * as userDao from '../../../src/dao/userDao.js';
@@ -29,6 +30,7 @@ const HIKE = {
   departureAt: '2026-11-03T08:30',
   expectedReturnAt: '2026-11-03T16:00',
 };
+const NO_PARTY = { partySize: null, partyMembers: [] }; // no party given (MH-23)
 
 /** validateNewHike on HIKE with some fields changed, at NOW. */
 const validate = (fields = {}) => validateNewHike({ ...HIKE, ...fields }, NOW);
@@ -36,16 +38,17 @@ const refused = (fields, message) =>
   expect(() => validate(fields)).toThrow(expect.objectContaining({ status: 400, message }));
 
 describe('validateNewHike', () => {
-  it('returns the five fields, trimmed', () => {
+  it('returns the five fields, trimmed, and no party', () => {
     expect(validate({ destination: ' Viso Mozzo ', route: ' via the lake\n' })).toEqual({
       ...HIKE,
+      ...NO_PARTY,
       destination: 'Viso Mozzo',
       route: 'via the lake',
     });
   });
 
   it('keeps only the fields of a new hike (an id or a hikerId in the body is ignored)', () => {
-    expect(validate({ id: 99, hikerId: 7, state: 'completed' })).toEqual(HIKE);
+    expect(validate({ id: 99, hikerId: 7, state: 'completed' })).toEqual({ ...HIKE, ...NO_PARTY });
   });
 
   it('turns missing, null, empty or blank passage points into null', () => {
@@ -161,11 +164,12 @@ describe('isCancelled', () => {
 
 describe('toHike', () => {
   it('gives the Hike of the contract: the state added, hikerId left out', () => {
-    const saved = { id: 3, hikerId: 8, ...HIKE, completedAt: null, createdAt: '2026-11-02T09:00:00.000Z' };
+    const saved = { id: 3, hikerId: 8, ...HIKE, ...NO_PARTY, completedAt: null, createdAt: '2026-11-02T09:00:00.000Z' };
 
     expect(toHike(saved, NOW)).toEqual({
       id: 3,
       ...HIKE,
+      ...NO_PARTY,
       state: 'planned',
       cancelled: false,
       completedAt: null,
@@ -210,6 +214,7 @@ describe('registerHike and listMyHikes', () => {
     expect(created).toEqual({
       id: expect.any(Number),
       ...HIKE,
+      ...NO_PARTY,
       state: 'planned',
       cancelled: false,
       completedAt: null,
@@ -246,5 +251,14 @@ describe('registerHike and listMyHikes', () => {
     await hikeDao.complete(await getDb(), first.id, '2026-11-02T09:00:00.000Z'); // cancelled
 
     await expect(registerHike(hiker, HIKE)).resolves.toMatchObject({ state: 'planned' });
+  });
+
+  it('refuses with 409 a new party for a cancelled hike, and keeps the old one', async () => {
+    const hike = await registerHike(hiker, { ...HIKE, partySize: 2 });
+    await hikeDao.complete(await getDb(), hike.id, '2026-11-02T09:00:00.000Z'); // cancelled
+
+    await expect(updateParty(hiker, hike.id, NO_PARTY))
+      .rejects.toMatchObject({ status: 409, message: MESSAGES.alreadyCompleted });
+    expect((await hikeDao.findById(await getDb(), hike.id)).partySize).toBe(2);
   });
 });

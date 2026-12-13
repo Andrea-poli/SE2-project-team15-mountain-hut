@@ -53,6 +53,8 @@ describe('listActiveHikes', () => {
         passagePoints: null,
         departureAt: '2026-11-02T07:00',
         expectedReturnAt: '2026-11-03T17:00',
+        partySize: null,
+        partyMembers: [],
         state: 'inProgress',
         cancelled: false,
         completedAt: null,
