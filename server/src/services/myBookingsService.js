@@ -124,6 +124,24 @@ async function seatsTakenByOthers(db, slotId, booking) {
 }
 
 /**
+ * Saves a change as a new booking in `slot` (PO issues #38 and #48): the tables are assigned again with allocate(),
+ * without the booking's own seats, so the booking may move to other tables; 409 if the party does not fit.
+ * `requirements`, when given, replaces the whole list. Call it inside the transaction of the change, after its
+ * checks. Used by the hiker's change (MH-06) and by the staff's (MH-13 BE2).
+ * @param {object} db the connection of the transaction
+ * @param {object} booking the booking as it is now (bookingDao.findById)
+ * @param {object} slot the slot it will be in (slotDao.findById)
+ * @param {{ partySize?: number, requirements?: object[] }} change as returned by validateChange
+ * @returns {Promise<object>} the changed booking, like bookingDao.findById
+ */
+export async function reseatAndSave(db, booking, slot, change) {
+  const partySize = change.partySize ?? booking.partySize;
+  const tables = allocate(slot.tables, await seatsTakenByOthers(db, slot.id, booking), partySize);
+  if (!tables) throw new Conflict(BOOKING_MESSAGES.notEnoughSeats);
+  return bookingDao.update(db, booking.id, { slotId: slot.id, partySize, tables, requirements: change.requirements });
+}
+
+/**
  * PATCH /api/bookings/{id} (MH-06): changes the slot, the party size and/or the requirements of a booking.
  * In one transaction: the rules of checkChange(); then, for any change, the tables are assigned again with
  * allocate() as for a new booking, without the booking's own seats (PO issues #38 and #48: the booking may move
@@ -143,16 +161,8 @@ export async function changeBooking(hiker, bookingId, body) {
   try {
     saved = await withTransaction(db, async () => {
       const { booking, slot } = await checkChange(db, hiker, bookingId, change);
-      const partySize = change.partySize ?? booking.partySize;
       // Any change is a new booking in that slot (PO #48): the best tables now, possibly different ones.
-      const tables = allocate(slot.tables, await seatsTakenByOthers(db, slot.id, booking), partySize);
-      if (!tables) throw new Conflict(BOOKING_MESSAGES.notEnoughSeats);
-      return bookingDao.update(db, booking.id, {
-        slotId: slot.id,
-        partySize,
-        tables,
-        requirements: change.requirements,
-      });
+      return reseatAndSave(db, booking, slot, change);
     });
   } catch (err) {
     if (bookingDao.isSecondBooking(err)) throw new Conflict(BOOKING_MESSAGES.alreadyBooked);
