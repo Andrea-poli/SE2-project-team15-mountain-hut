@@ -4,6 +4,7 @@
 //
 //   GET  /api/slots?from=&to=   staff only: slots of a range (max 31 days) with tables and `past`
 //   POST /api/slots             staff only: 201 / 400 per rule / 401 / 403 / 409 overlap
+//                               I1 (issue #123, openapi 0.4.0): optional `menu`, the rules of PUT /api/slots/{id}/menu
 //
 // Needs MH-02 BE1 (slot creation logic) and BE2 (slot capacity APIs).
 // Until they are on the story branch, this file fails: that is expected (see the PR).
@@ -262,6 +263,85 @@ describe('POST /api/slots', () => {
 
   it('lets the warden create slots too (the warden passes every employee check)', async () => {
     expect((await create(await loggedIn('warden'), newSlot())).status).toBe(201);
+  });
+});
+
+// ---------- POST /api/slots with its menu (I1T, issue #123) ----------
+// openapi 0.4.0: the menu can be given with the slot, with the rules of PUT /api/slots/{id}/menu (MH-10): trimmed,
+// absent / null / empty / only spaces = no menu, at most 2000 characters after trimming, a text or null only.
+// Only the fields of the menu rule are checked: the whole Slot is pinned by the tests above.
+
+describe('POST /api/slots – optional menu (I1, issue #123)', () => {
+  const MENU = '**Polenta** with mushrooms\n- Soup of the day\n  - with croutons';
+  const meals = (from, to) => request(app).get(`/api/public/meals?from=${from}&to=${to}`);
+
+  async function expectNothingSaved() {
+    const db = await getDb();
+    expect(await db.get('SELECT COUNT(*) AS n FROM slots')).toEqual({ n: 0 });
+    expect(await db.get('SELECT COUNT(*) AS n FROM slot_tables')).toEqual({ n: 0 });
+  }
+
+  it('creates the slot with its menu: in the answer, in the staff list and in the public meals', async () => {
+    const res = await create(employee, newSlot({ menu: MENU }));
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ date: TOMORROW, startTime: '19:00', label: 'Dinner - 1st turn', menu: MENU });
+    expect((await list(employee, TOMORROW, TOMORROW)).body).toEqual([res.body]);
+    const publicMeals = await meals(TOMORROW, TOMORROW);
+    expect(publicMeals.status).toBe(200);
+    expect(publicMeals.body.find(({ id }) => id === res.body.id)).toMatchObject({ menu: MENU });
+  });
+
+  it('removes the spaces and empty lines around the menu, keeps the ones inside it', async () => {
+    const res = await create(employee, newSlot({ menu: `\n  ${MENU}  \n\n` }));
+    expect(res.status).toBe(201);
+    expect(res.body.menu).toBe(MENU);
+  });
+
+  it.each([
+    ['there is no menu field', undefined],
+    ['the menu is null', null],
+    ['the menu is empty', ''],
+    ['the menu is only spaces and line breaks', ' \n\t \n'],
+  ])('creates the slot without a menu (null) when %s', async (_case, menu) => {
+    const res = await create(employee, newSlot({ menu }));
+
+    expect(res.status).toBe(201);
+    expect(res.body.menu).toBeNull();
+    expect((await list(employee, TOMORROW, TOMORROW)).body.map((slot) => slot.menu)).toEqual([null]);
+  });
+
+  it('accepts exactly 2000 characters, also with spaces around them (the limit counts after trimming)', async () => {
+    const menu = 'a'.repeat(2000);
+    const exact = await create(employee, newSlot({ menu }));
+    const padded = await create(employee, newSlot({ date: '2026-11-04', menu: `   ${menu}\n\n` }));
+
+    expect([exact.status, padded.status]).toEqual([201, 201]);
+    expect([exact.body.menu, padded.body.menu]).toEqual([menu, menu]);
+  });
+
+  it('refuses 2001 characters with 400 and the contract message; nothing is saved', async () => {
+    const res = await create(employee, newSlot({ menu: 'a'.repeat(2001) }));
+    expectError(res, 400, 'The menu cannot exceed 2000 characters');
+    await expectNothingSaved();
+  });
+
+  it.each([
+    ['a number', 42],
+    ['true', true],
+    ['a list', ['Polenta']],
+    ['an object', { text: 'Polenta' }],
+  ])('refuses a menu that is %s (not a text or null) with 400; nothing is saved', async (_case, menu) => {
+    expectError(await create(employee, newSlot({ menu })), 400);
+    await expectNothingSaved();
+  });
+
+  it('a slot with a menu still follows the other rules: an overlap is refused (409) and nothing is saved', async () => {
+    const existing = await insertSlot({ startTime: '19:00', endTime: '20:30' });
+    expect((await create(employee, newSlot({ startTime: '20:00', endTime: '21:00', menu: MENU }))).status).toBe(409);
+
+    const db = await getDb();
+    expect(await db.all('SELECT id, menu FROM slots')).toEqual([{ id: existing.id, menu: null }]);
   });
 });
 

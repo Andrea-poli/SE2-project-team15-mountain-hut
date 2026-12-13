@@ -38,6 +38,16 @@
 //  N7  A slot that has already started is refused on "Start time", a slot on a past day on "Date".
 //      After creating, the week view says "Slot created: <label>, <date>, <time>" (role="status"),
 //      and the message can be closed.
+//
+//  I1T – the optional menu of the new slot (issue #123, openapi 0.4.0 POST /api/slots, mockup UI-9)
+//  M1  A "Menu" section after the tables, with the MH-10 editor: a field "Menu (optional)", empty at the start,
+//      the formatting toolbar, "Reuse a previous menu" and the preview.
+//  M2  The menu written is sent with the slot, without the spaces around it: createSlot({..., menu}).
+//  M3  An empty menu, or only spaces, sends no `menu` field (the slot is created without a menu).
+//  M4  More than 2000 characters after trimming → error on the menu field, createSlot not called; the error
+//      goes away when the menu is shortened. 2000 characters (spaces around them not counted) are accepted.
+//  M5  "Reuse a previous menu" copies an earlier menu into the field, and it is sent with the slot.
+//  M6  While the slot is being created, the menu cannot be changed.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -52,7 +62,7 @@ import { renderPage } from '../../helpers/renderPage.jsx';
 import { employee } from '../../helpers/users.js';
 
 vi.mock('../../../src/api/auth.js', () => ({ me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() }));
-vi.mock('../../../src/api/slots.js', () => ({ listSlots: vi.fn(), createSlot: vi.fn() }));
+vi.mock('../../../src/api/slots.js', () => ({ listSlots: vi.fn(), createSlot: vi.fn(), listPreviousMenus: vi.fn() }));
 
 // "Now": Wednesday 4 November 2026, 10:00 in the hut → the current week is Mon 2 – Sun 8 Nov.
 const NOW = new Date(2026, 10, 4, 10, 0);
@@ -382,5 +392,109 @@ describe('NewSlotPage (MH-02 FE2)', () => {
     await fillValid();
     await submit();
     expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong, please try again');
+  });
+
+  // ------------------------------------------------ I1T: the optional menu (issue #123)
+
+  describe('Menu (I1, issue #123)', () => {
+    const MENU = '**Polenta** with mushrooms\n- Soup of the day';
+    const menuField = () => screen.getByRole('textbox', { name: 'Menu (optional)' });
+    const writeMenu = (text) => fireEvent.change(menuField(), { target: { value: text } });
+    const expectedSlot = (changes = {}) => ({
+      date: '2026-11-05',
+      startTime: '19:00',
+      endTime: '20:30',
+      label: 'Dinner',
+      tables: [{ name: 'T1', seats: 4 }],
+      ...changes,
+    });
+
+    it('M1: the form ends with an optional, empty "Menu" section with the MH-10 editor', async () => {
+      renderForm();
+      await screen.findByRole('heading', { level: 1, name: 'New slot' });
+
+      expect(screen.getByRole('heading', { level: 2, name: 'Menu' })).toBeInTheDocument();
+      expect(menuField()).toHaveValue('');
+      expect(screen.getByRole('toolbar', { name: 'Menu formatting' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reuse a previous menu' })).toBeEnabled();
+      expect(screen.getByText('The menu appears here as hikers will see it.')).toBeInTheDocument();
+      // After the tables (mockup UI-9).
+      const capacity = screen.getByText(/Total capacity/);
+      expect(capacity.compareDocumentPosition(menuField()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('M2: the menu is sent with the slot without the spaces around it, and shown in the preview', async () => {
+      vi.mocked(slotsApi.createSlot).mockResolvedValue(slot({ id: 99, date: '2026-11-05', menu: MENU }));
+      renderForm();
+      await fillValid();
+      writeMenu(`  ${MENU} \n\n`);
+
+      const preview = screen.getByRole('region', { name: 'Preview' });
+      expect(within(preview).getByText('Polenta').tagName).toBe('STRONG');
+      expect(within(preview).getByRole('listitem')).toHaveTextContent('Soup of the day');
+
+      await submit();
+      expect(slotsApi.createSlot).toHaveBeenCalledWith(expectedSlot({ menu: MENU }));
+      expect(await screen.findByText(/^Landed on \/staff\/slots(\?|$)/)).toBeInTheDocument();
+    });
+
+    it('M3: a menu of only spaces sends no menu field', async () => {
+      vi.mocked(slotsApi.createSlot).mockResolvedValue(slot({ id: 99, date: '2026-11-05' }));
+      renderForm();
+      await fillValid();
+      writeMenu('   \n  ');
+      await submit();
+
+      expect(slotsApi.createSlot).toHaveBeenCalledTimes(1);
+      expect(Object.keys(vi.mocked(slotsApi.createSlot).mock.calls[0][0])).not.toContain('menu');
+    });
+
+    it('M4: more than 2000 characters is an error on the menu field; shortened, the slot is created', async () => {
+      vi.mocked(slotsApi.createSlot).mockResolvedValue(slot({ id: 99, date: '2026-11-05' }));
+      renderForm();
+      await fillValid();
+      writeMenu('a'.repeat(2001));
+      await submit();
+
+      expect(menuField()).toHaveAttribute('aria-invalid', 'true');
+      expect(menuField()).toHaveAccessibleDescription(/The menu must be 2000 characters or fewer\./);
+      expect(menuField()).toHaveFocus();
+      expect(slotsApi.createSlot).not.toHaveBeenCalled();
+
+      fireEvent.blur(menuField()); // still too long: the error stays
+      expect(menuField()).toHaveAttribute('aria-invalid', 'true');
+
+      writeMenu(` ${'a'.repeat(2000)}\n`); // 2000 after trimming
+      expect(menuField()).not.toHaveAttribute('aria-invalid', 'true');
+      await submit();
+      expect(slotsApi.createSlot).toHaveBeenCalledWith(expectedSlot({ menu: 'a'.repeat(2000) }));
+    });
+
+    it('M5: "Reuse a previous menu" copies an earlier menu into the field, and it is sent with the slot', async () => {
+      const lunch = { menu: 'Barley soup\n- Tart', slotId: 8, date: '2026-11-03', startTime: '12:00', label: 'Lunch' };
+      vi.mocked(slotsApi.listPreviousMenus).mockResolvedValue([lunch]);
+      vi.mocked(slotsApi.createSlot).mockResolvedValue(slot({ id: 99, date: '2026-11-05', menu: lunch.menu }));
+      renderForm();
+      await fillValid();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Reuse a previous menu' }));
+      await userEvent.click(await screen.findByRole('button', { name: /^Use this menu: Lunch/ }));
+      expect(menuField()).toHaveValue(lunch.menu);
+
+      await submit();
+      expect(slotsApi.createSlot).toHaveBeenCalledWith(expectedSlot({ menu: lunch.menu }));
+    });
+
+    it('M6: while the slot is being created, the menu cannot be changed', async () => {
+      vi.mocked(slotsApi.createSlot).mockReturnValue(new Promise(() => {})); // never answers
+      renderForm();
+      await fillValid();
+      writeMenu(MENU);
+      await submit();
+
+      expect(menuField()).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Reuse a previous menu' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Bold' })).toBeDisabled();
+    });
   });
 });
