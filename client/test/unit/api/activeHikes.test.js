@@ -40,21 +40,27 @@ const ACTIVE = [
   },
 ];
 
-describe('api/staff – listActiveHikes (MH-21)', () => {
+// MH-24 FT1: listOverdueHikes() is the same call on GET /api/staff/hikes/overdue (ActiveHike[] with `overdue`).
+const OVERDUE = [{ ...ACTIVE[0], overdue: { hoursLate: 3, level: 3, lastEmailedLevel: 3 } }];
+
+describe.each([
+  ['listActiveHikes', '/api/staff/hikes/active', ACTIVE],
+  ['listOverdueHikes', '/api/staff/hikes/overdue', OVERDUE],
+])('api/staff – %s (MH-21, MH-24)', (name, path, list) => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.doUnmock('../../../src/api/mocks/activeHikes.js');
   });
 
-  it('gets GET /api/staff/hikes/active and gives the list as the server sends it', async () => {
-    const fetch = vi.fn().mockImplementation(async () => reply(200, ACTIVE));
+  it(`gets GET ${path} and gives the list as the server sends it`, async () => {
+    const fetch = vi.fn().mockImplementation(async () => reply(200, list));
     vi.stubGlobal('fetch', fetch);
     const api = await load(false);
 
-    await expect(api.listActiveHikes()).resolves.toEqual(ACTIVE);
+    await expect(api[name]()).resolves.toEqual(list);
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch.mock.lastCall[0]).toBe('/api/staff/hikes/active');
+    expect(fetch.mock.lastCall[0]).toBe(path);
     expect(fetch.mock.lastCall[1]?.method ?? 'GET').toBe('GET');
   });
 
@@ -65,7 +71,7 @@ describe('api/staff – listActiveHikes (MH-21)', () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => reply(status, { error: message })));
     const api = await load(false);
 
-    const error = await api.listActiveHikes().catch((err) => err);
+    const error = await api[name]().catch((err) => err);
     expect(error).toBeInstanceOf(api.ApiError);
     expect(error).toMatchObject({ status, message });
   });
@@ -73,12 +79,12 @@ describe('api/staff – listActiveHikes (MH-21)', () => {
   it('with mocks, answers from mocks/activeHikes.js and sends no request', async () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
-    const listActiveHikes = vi.fn().mockResolvedValue(ACTIVE);
-    vi.doMock('../../../src/api/mocks/activeHikes.js', () => ({ listActiveHikes }));
+    const mock = vi.fn().mockResolvedValue(list);
+    vi.doMock('../../../src/api/mocks/activeHikes.js', () => ({ [name]: mock }));
     const api = await load(true);
 
-    await expect(api.listActiveHikes()).resolves.toEqual(ACTIVE);
-    expect(listActiveHikes).toHaveBeenCalledTimes(1);
+    await expect(api[name]()).resolves.toEqual(list);
+    expect(mock).toHaveBeenCalledTimes(1);
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -86,6 +92,6 @@ describe('api/staff – listActiveHikes (MH-21)', () => {
     const api = await load(true);
     vi.stubEnv('VITE_USE_MOCKS', 'false');
 
-    await expect(api.listActiveHikes()).rejects.toThrow('Mocks are off');
+    await expect(api[name]()).rejects.toThrow('Mocks are off');
   });
 });
