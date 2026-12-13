@@ -107,10 +107,12 @@ describe('POST /api/slots', () => {
       status: 'open',
       past: false,
       menu: null,
+      bookedSeats: 0,
+      freeSeats: 14,
       tables: [
-        { id: expect.any(Number), name: 'T1', seats: 4 },
-        { id: expect.any(Number), name: 'T2', seats: 4 },
-        { id: expect.any(Number), name: 'T3', seats: 6 },
+        { id: expect.any(Number), name: 'T1', seats: 4, bookedSeats: 0, freeSeats: 4 },
+        { id: expect.any(Number), name: 'T2', seats: 4, bookedSeats: 0, freeSeats: 4 },
+        { id: expect.any(Number), name: 'T3', seats: 6, bookedSeats: 0, freeSeats: 6 },
       ],
     });
   });
@@ -125,7 +127,9 @@ describe('POST /api/slots', () => {
   it('accepts a slot with a single table', async () => {
     const res = await create(employee, newSlot({ tables: [{ name: 'Big table', seats: 12 }] }));
     expect(res.status).toBe(201);
-    expect(res.body.tables).toEqual([{ id: expect.any(Number), name: 'Big table', seats: 12 }]);
+    expect(res.body.tables).toEqual([
+      { id: expect.any(Number), name: 'Big table', seats: 12, bookedSeats: 0, freeSeats: 12 },
+    ]);
   });
 
   it('lets each slot have its own tables (no fixed table set)', async () => {
@@ -367,9 +371,11 @@ describe('GET /api/slots', () => {
       status: 'open',
       past: false,
       menu: null,
+      bookedSeats: 0,
+      freeSeats: 10,
       tables: [
-        { id: expect.any(Number), name: 'T1', seats: 4 },
-        { id: expect.any(Number), name: 'T2', seats: 6 },
+        { id: expect.any(Number), name: 'T1', seats: 4, bookedSeats: 0, freeSeats: 4 },
+        { id: expect.any(Number), name: 'T2', seats: 6, bookedSeats: 0, freeSeats: 6 },
       ],
     });
   });

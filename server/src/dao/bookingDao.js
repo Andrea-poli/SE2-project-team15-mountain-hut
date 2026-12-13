@@ -26,13 +26,24 @@ export const isSecondBooking = (err) =>
  * @returns {Promise<{ slotTableId: number, seats: number }[]>}
  */
 export async function allocationsForSlot(db, slotId) {
+  return allocationsForSlots(db, [slotId]);
+}
+
+/**
+ * The same as allocationsForSlot for several slots with one query (MH-12: the occupancy of a week of slots).
+ * Table ids are unique across slots, so the result needs no slot id. [] when `slotIds` is empty.
+ * @param {number[]} slotIds
+ * @returns {Promise<{ slotTableId: number, seats: number }[]>}
+ */
+export async function allocationsForSlots(db, slotIds) {
+  if (slotIds.length === 0) return [];
   return db.all(
     `SELECT bt.slot_table_id AS slotTableId, SUM(bt.seats) AS seats
      FROM booking_tables bt JOIN bookings b ON b.id = bt.booking_id
-     WHERE b.slot_id = ? AND b.status = ?
+     WHERE b.status = ? AND b.slot_id IN (${slotIds.map(() => '?').join(', ')})
      GROUP BY bt.slot_table_id
      ORDER BY bt.slot_table_id`,
-    [slotId, BOOKING_STATUS.CONFIRMED],
+    [BOOKING_STATUS.CONFIRMED, ...slotIds],
   );
 }
 

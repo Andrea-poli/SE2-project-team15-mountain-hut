@@ -260,6 +260,30 @@ describe('PATCH /api/bookings/{id} – accepted changes', () => {
     expect(`${emails[0].subject}\n${emails[0].text}`).toMatch(/chang/i);
     expect(emails[0].text).toMatch(/3 people/);
   });
+
+  it('updates staff slot occupancy when a booking moves to another slot', async () => {
+    const { agent } = await loggedIn();
+    const { agent: staff } = await loggedIn('employee');
+    const lunch = await createSlot({ startTime: '12:00', endTime: '14:00', label: 'Lunch', seats: [4] });
+    const dinner = await createSlot({ date: '2026-11-11', seats: [6] });
+    const original = await booked(agent, lunch.id, 3);
+
+    const changed = await change(agent, original.id, { slotId: dinner.id });
+    expect(changed.status).toBe(200);
+
+    const slots = (await staff.get('/api/slots?from=2026-11-10&to=2026-11-11')).body;
+    const occupancy = Object.fromEntries(slots.map((slot) => [slot.id, slot]));
+    expect(occupancy[lunch.id]).toMatchObject({
+      bookedSeats: 0,
+      freeSeats: 4,
+      tables: [{ seats: 4, bookedSeats: 0, freeSeats: 4 }],
+    });
+    expect(occupancy[dinner.id]).toMatchObject({
+      bookedSeats: 3,
+      freeSeats: 3,
+      tables: [{ seats: 6, bookedSeats: 3, freeSeats: 3 }],
+    });
+  });
 });
 
 // ---------- PATCH /api/bookings/{id}: refused changes ----------
