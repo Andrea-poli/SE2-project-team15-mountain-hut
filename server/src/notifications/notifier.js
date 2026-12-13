@@ -62,14 +62,14 @@ export async function bookingCancelled(booking, hiker) {
  * @param {string[]} wardens their addresses (userDao.findWardenEmails)
  * @param {{ subject: string, text: string }} email
  * @param {string} what name of the email in the log
- * @returns {Promise<boolean>} true if at least one warden got it
+ * @returns {Promise<string[]>} the addresses that got it
  */
 export async function emailWardens(wardens, { subject, text }, what) {
   const results = await Promise.allSettled(wardens.map((to) => sendMail({ to, subject, text })));
   for (const result of results.filter(({ status }) => status === 'rejected')) {
     console.error(`${what} email not sent:`, result.reason);
   }
-  return results.some(({ status }) => status === 'fulfilled');
+  return wardens.filter((_, i) => results[i].status === 'fulfilled');
 }
 
 /**
@@ -81,5 +81,10 @@ export async function emailWardens(wardens, { subject, text }, what) {
  * @returns {Promise<boolean>} true if at least one warden got it
  */
 export async function hikerReturned(hike, hiker, confirmedAt, wardens) {
-  return emailWardens(wardens, hikerReturnedEmail(hike, hiker, confirmedAt), `Hiker returned (hike ${hike.id})`);
+  const delivered = await emailWardens(
+    wardens,
+    hikerReturnedEmail(hike, hiker, confirmedAt),
+    `Hiker returned (hike ${hike.id})`,
+  );
+  return delivered.length > 0;
 }

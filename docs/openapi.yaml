@@ -122,7 +122,9 @@ info:
       issue #52). The current level is recorded only after its email was
       sent: if sending fails nothing is recorded, the error is logged and the
       email is tried again the next minute, so `lastEmailedLevel` is always a
-      level really emailed. Every staff page shows a popup for
+      level really emailed. With more wardens, the level is recorded when at
+      least one got the email; only the others are tried again, until the
+      next hour. Every staff page shows a popup for
       the overdue hikes (`GET /api/staff/hikes/overdue`, checked every minute
       by the client); dismissing it hides it until the next level (client).
       When the hiker confirms the safe arrival after the warden was emailed,
@@ -130,7 +132,8 @@ info:
       pages show a popup (PO issue #69): the client sees that a hike with
       `lastEmailedLevel` not `null` has left the overdue list. If that email
       cannot be sent the safe arrival stays valid: the error is logged and
-      the email is not tried again.
+      the email is not tried again. If the safe arrival is confirmed while an
+      overdue email is being sent, the "hiker returned" one follows it.
       A cancelled hike never becomes active, so it is never overdue.
     * **Occupancy (MH-12)** - every slot and every table of the staff answers
       (`Slot`) has `bookedSeats` (seats of the confirmed bookings, cancelled
