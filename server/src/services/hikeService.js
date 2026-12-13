@@ -135,7 +135,8 @@ export function hikeState(hike, nowLocal) {
 
 /**
  * A hike of hikeDao as the hiker sees it (openapi.yaml Hike): with its state and `cancelled`, without hikerId.
- * `hike.partyMembers` are its members (hikeDao.findPartyMembers), [] when absent (MH-23).
+ * `hike.partySize` and `hike.partyMembers` (hikeDao.findPartyMembers) must be given, null and [] when there is no
+ * party (MH-23): no default, so a caller that forgets to load the members fails in the tests.
  */
 export function toHike(hike, nowLocal) {
   const { id, destination, route, passagePoints, departureAt, expectedReturnAt, completedAt, createdAt } = hike;
@@ -146,8 +147,8 @@ export function toHike(hike, nowLocal) {
     passagePoints,
     departureAt,
     expectedReturnAt,
-    partySize: hike.partySize ?? null,
-    partyMembers: hike.partyMembers ?? [],
+    partySize: hike.partySize,
+    partyMembers: hike.partyMembers,
     state: hikeState(hike, nowLocal),
     cancelled: isCancelled(hike),
     completedAt,
@@ -210,15 +211,15 @@ export async function registerHike(hiker, body) {
 
 /**
  * Replaces the whole party of a hike (MH-23 BE1, PUT /api/hikes/{id}/party): the hiker can give it or change it until
- * the hike starts (MH-23 clarification), so a hike started at this minute (departure included), completed or
- * cancelled gets 409. Check and replacement in one transaction: the old members are removed and the new ones saved,
- * or nothing changes.
+ * the hike starts (MH-23 clarification), so a hike started at this minute (departure included) gets 409 'already
+ * started', a completed or cancelled one 409 'already completed'. Check and replacement in one transaction: the old
+ * members are removed and the new ones saved, or nothing changes.
  * @param {{ id: number }} hiker the logged-in hiker
  * @param {number} id the hike
  * @param {unknown} body { partySize, partyMembers }, both required (openapi.yaml PartyUpdate): partySize null = no party
  * @throws {BadRequest} a key missing, body not an object, invalid party
  * @throws {NotFound} unknown hike, or another hiker's (the answer does not reveal that it exists)
- * @throws {Conflict} the hike has started, or it is completed or cancelled
+ * @throws {Conflict} the hike is completed or cancelled, or it has started
  */
 export async function updateParty(hiker, id, body) {
   const nowLocal = localDateTime(now());
@@ -230,7 +231,8 @@ export async function updateParty(hiker, id, body) {
   const saved = await withTransaction(await getDb(), async (db) => {
     const hike = await hikeDao.findById(db, id);
     if (hike?.hikerId !== hiker.id) throw new NotFound(MESSAGES.hikeNotFound);
-    if (hike.completedAt || hike.departureAt <= nowLocal) throw new Conflict(MESSAGES.alreadyStarted);
+    if (hike.completedAt) throw new Conflict(MESSAGES.alreadyCompleted);
+    if (hike.departureAt <= nowLocal) throw new Conflict(MESSAGES.alreadyStarted);
     await hikeDao.replaceParty(db, id, party.partySize, party.partyMembers);
     return { ...hike, ...party };
   });

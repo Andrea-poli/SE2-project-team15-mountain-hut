@@ -2218,14 +2218,18 @@ paths:
                 error: 'Hike not found'
         '409':
           description: >
-            The hike has already started (now is at or after its departure),
-            or it is completed or cancelled: the party is not changed.
+            The hike has already started (now is at or after its departure):
+            'The hike has already started'; or it is completed or cancelled:
+            'The hike is already completed'. The party is not changed.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                error: 'The hike has already started'
+              examples:
+                started:
+                  value: { error: 'The hike has already started' }
+                completed:
+                  value: { error: 'The hike is already completed' }
 
   /api/staff/hikes/active:
     get:
