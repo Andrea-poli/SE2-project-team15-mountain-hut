@@ -15,6 +15,12 @@ const hikeMocks = () =>
     ? import('./mocks/activeHikes.js')
     : Promise.reject(new Error('Mocks are off'));
 
+/** Get a slot with its confirmed reservations and table occupancy (GET /api/staff/slots/{id}/bookings). */
+export async function getSlotBookings(id) {
+  if (useMocks) return (await mocks()).getSlotBookings(Number(id));
+  return apiFetch(`/api/staff/slots/${id}/bookings`);
+}
+
 /**
  * Search for hikers by name, phone or email. Query must have at least 2 chars.
  * Returns up to 20 HikerSummary objects, sorted by last name then first name.

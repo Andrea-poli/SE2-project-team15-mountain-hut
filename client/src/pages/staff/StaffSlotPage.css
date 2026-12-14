@@ -1,0 +1,30 @@
+/* MH-13 FE1 – Staff slot detail. */
+.mh-slot-occupancy {
+  height: 0.75rem;
+}
+
+.mh-slot-reservation-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(4rem, 0.4fr) minmax(7rem, 0.8fr) minmax(10rem, 1.5fr) auto;
+  align-items: center;
+  gap: 1rem;
+}
+
+.mh-slot-reservation-grid > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mh-slot-reservation-label {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: var(--mh-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+@media (max-width: 991.98px) {
+  .mh-slot-reservation-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

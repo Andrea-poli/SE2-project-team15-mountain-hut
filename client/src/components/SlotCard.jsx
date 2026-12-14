@@ -10,8 +10,10 @@
 import { ChevronDown, ChevronUp, Clock, Utensils, UtensilsCrossed } from 'lucide-react';
 import Button from 'react-bootstrap/Button';
 import Card from 'react-bootstrap/Card';
+import { generatePath, Link } from 'react-router';
 import SlotOccupancy from './SlotOccupancy.jsx';
 import UnavailableButton from './UnavailableButton.jsx';
+import { routes } from '../routes.js';
 import { formatTimeRange } from '../utils/format.js';
 
 // A compact slot summary that expands its actions (tables and seats, menu) within the same day section.
@@ -68,6 +70,15 @@ export default function SlotCard({ slot, isPastDay, expanded, onSelect, onViewTa
           <div className="mh-slot-card-actions d-grid gap-2 border-top pt-2 px-2">
             <Button variant="outline-primary" size="sm" className="w-100" onClick={() => onViewTables(slot)}>
               Tables and seats
+            </Button>
+            <Button
+              as={Link}
+              to={`${generatePath(routes.staffSlot, { id: slot.id })}?week=${slot.date}`}
+              variant="outline-primary"
+              size="sm"
+              className="mh-slot-open-link w-100 d-flex align-items-center justify-content-center"
+            >
+              Bookings details
             </Button>
             {slot.menu && (
               <Button variant="outline-primary" size="sm" className="w-100" onClick={() => onViewMenu(slot)}>

@@ -22,6 +22,7 @@ import LoginPage from './pages/public/LoginPage.jsx';
 import MealsPage from './pages/public/MealsPage.jsx';
 import ActiveHikesPage from './pages/staff/ActiveHikesPage.jsx';
 import NewSlotPage from './pages/staff/NewSlotPage.jsx';
+import StaffSlotPage from './pages/staff/StaffSlotPage.jsx';
 import SlotsWeekPage from './pages/staff/SlotsWeekPage.jsx';
 import { pageRoles, routes } from './routes.js';
 
@@ -76,6 +77,7 @@ export default function App() {
           {/* Staff (employee; the warden passes too) */}
           <Route element={<RequireRole roles={pageRoles[routes.staffSlots]} />}>
             <Route path={routes.staffSlots} element={<SlotsWeekPage />} />
+            <Route path={routes.staffSlot} element={<StaffSlotPage />} />
             <Route path={routes.newSlot} element={<NewSlotPage />} />
             <Route
               path={routes.staffNewBooking}

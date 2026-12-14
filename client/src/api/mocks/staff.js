@@ -227,3 +227,7 @@ export async function createStaffBooking(body = {}) {
   }
   return response;
 }
+
+export async function getSlotBookings(id) {
+  return (await import('./slotBookings.js')).getSlotBookings(id);
+}
