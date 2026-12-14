@@ -1,5 +1,5 @@
 // Date and time helpers for forms, in hut local time (the browser runs in Europe/Rome for the
-// hut; tests and E2E fix the time zone too). Pure functions: the caller passes "now".
+// hut; tests and E2E fix the time zone too). Pure functions: the caller passes "now", except currentLocalDateTime.
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -15,4 +15,10 @@ export function isIsoDate(value) {
   const [year, month, day] = match.slice(1).map(Number);
   const date = new Date(year, month - 1, day);
   return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+}
+
+/** The current minute as YYYY-MM-DDTHH:MM, as the hike times (datetime-local fields, GET /api/hikes). */
+export function currentLocalDateTime() {
+  const now = new Date();
+  return `${toIsoDate(now)}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }

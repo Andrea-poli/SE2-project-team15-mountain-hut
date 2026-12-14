@@ -47,6 +47,9 @@ function demoHikes(userId) {
       passagePoints: 'Lago Bianco',
       departureAt: localDate(2, 8, 30),
       expectedReturnAt: localDate(2, 12, 0),
+      // MH-23: a party of 3, one member known (with a mobile number); the other demo hikes have no party.
+      partySize: 3,
+      partyMembers: [{ firstName: 'Anna', lastName: 'Bianchi', phone: '+393471234567' }],
       state: 'planned',
       cancelled: false,
       completedAt: null,
@@ -284,4 +287,28 @@ export async function completeHike(id) {
   };
   saveHikes(hikes.map((saved) => (saved.id === completed.id ? completed : saved)));
   return publicHike(completed);
+}
+
+/** PUT /api/hikes/{id}/party (MH-23): the whole party is replaced, only until the hike starts. */
+export async function updateHikeParty(id, body) {
+  await wait();
+  const user = currentUser();
+  if (!user) throw new ApiError(401, 'You need to log in');
+  if (user.role !== 'hiker') throw new ApiError(403, 'Only hikers can change the party of a hike');
+  if (!/^[1-9]\d*$/.test(String(id))) throw new ApiError(400, 'id must be a positive integer');
+  const isObject = body !== null && typeof body === 'object' && !Array.isArray(body);
+  if (!isObject || !Object.hasOwn(body, 'partySize') || !Object.hasOwn(body, 'partyMembers')) {
+    throw new ApiError(400, 'partySize and partyMembers are required');
+  }
+  const hikeParty = party(body);
+
+  const hikes = readHikes();
+  const hike = hikes.find((saved) => saved.id === Number(id) && saved.hikerId === user.id);
+  if (!hike) throw new ApiError(404, 'Hike not found'); // also another hiker's
+  if (hike.completedAt) throw new ApiError(409, 'The hike is already completed');
+  if (hike.departureAt <= localNow()) throw new ApiError(409, 'The hike has already started');
+
+  const updated = { ...hike, ...hikeParty };
+  saveHikes(hikes.map((saved) => (saved.id === updated.id ? updated : saved)));
+  return publicHike({ ...updated, state: 'planned' });
 }

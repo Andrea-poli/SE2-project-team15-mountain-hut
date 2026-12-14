@@ -15,7 +15,7 @@ import { suggestedHikes } from '../../content/hikes.js';
 import { useFormErrors } from '../../hooks/useFormErrors.js';
 import { useUnsavedChangesWarning } from '../../hooks/useUnsavedChangesWarning.js';
 import { routes } from '../../routes.js';
-import { isIsoDate, toIsoDate } from '../../utils/dates.js';
+import { currentLocalDateTime, isIsoDate } from '../../utils/dates.js';
 import {
   EMPTY_PARTY,
   parsePartySize,
@@ -48,12 +48,6 @@ function validDateTime(value) {
     minute >= 0 &&
     minute <= 59
   );
-}
-
-function currentLocalDateTime() {
-  const now = new Date();
-  const pad = (value) => String(value).padStart(2, '0');
-  return `${toIsoDate(now)}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
 function validateHike(values) {

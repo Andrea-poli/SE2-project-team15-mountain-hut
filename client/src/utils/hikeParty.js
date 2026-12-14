@@ -6,6 +6,7 @@
 //   const fieldIds = { ...FIELD_IDS, ...partyFieldIds('hike', party) };   // form order
 //   const errors = validateParty(party);
 //   registerHike({ ...hike, ...partyRequestFields(party) });
+//   updateHikeParty(hike.id, partyUpdateFields(party));     // "Edit party" of My hikes: both keys, always
 import { isPhone } from './phone.js';
 import { tooLongMessage } from './validation.js';
 
@@ -13,6 +14,19 @@ export const MAX_MEMBER_NAME_LENGTH = 100;
 
 /** No number of people and no members: nothing about the party is sent. */
 export const EMPTY_PARTY = { partySize: '', members: [] };
+
+/** The form state of a party saved with a hike (GET /api/hikes): the members keep their order, keys 0, 1, … */
+export function partyFromHike(hike) {
+  return {
+    partySize: hike.partySize === null ? '' : String(hike.partySize),
+    members: hike.partyMembers.map((member, key) => ({
+      key,
+      firstName: member.firstName,
+      lastName: member.lastName,
+      phone: member.phone ?? '',
+    })),
+  };
+}
 
 /** A new member row. `key` stays the same while rows are added and removed (React key, field ids, errors). */
 export function newMember(key) {
@@ -98,4 +112,9 @@ export function partyRequestFields(party) {
       ...(phone ? { phone } : {}),
     })),
   };
+}
+
+/** The body of PUT /api/hikes/{id}/party: both keys, `partySize` null and no members when no party is given. */
+export function partyUpdateFields(party) {
+  return { partySize: null, partyMembers: [], ...partyRequestFields(party) };
 }
