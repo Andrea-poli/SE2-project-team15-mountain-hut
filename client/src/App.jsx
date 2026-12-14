@@ -29,6 +29,7 @@ import { pageRoles, routes } from './routes.js';
 // Loaded on their own: the phone library (flags, metadata, CSS) stays out of the bundle of the other pages.
 const RegisterPage = lazy(() => import('./pages/public/RegisterPage.jsx'));
 const StaffReservationPage = lazy(() => import('./pages/staff/StaffReservationPage.jsx'));
+const StaffChangeReservationPage = lazy(() => import('./pages/staff/StaffChangeReservationPage.jsx'));
 
 export default function App() {
   return (
@@ -78,6 +79,14 @@ export default function App() {
           <Route element={<RequireRole roles={pageRoles[routes.staffSlots]} />}>
             <Route path={routes.staffSlots} element={<SlotsWeekPage />} />
             <Route path={routes.staffSlot} element={<StaffSlotPage />} />
+            <Route
+              path={routes.staffChangeReservation}
+              element={
+                <Suspense fallback={<Loading />}>
+                  <StaffChangeReservationPage />
+                </Suspense>
+              }
+            />
             <Route path={routes.newSlot} element={<NewSlotPage />} />
             <Route
               path={routes.staffNewBooking}

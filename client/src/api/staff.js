@@ -43,6 +43,17 @@ export async function createStaffBooking(body) {
 }
 
 /**
+ * Change a staff booking.
+ * PATCH /api/staff/bookings/{id}: slotId, partySize and optional requirements.
+ * Returns the updated StaffBooking.
+ * Throws ApiError (400/401/403/404/409).
+ */
+export async function changeStaffBooking(id, change) {
+  if (useMocks) return (await mocks()).changeStaffBooking(Number(id), change);
+  return apiFetch(`/api/staff/bookings/${encodeURIComponent(id)}`, { method: 'PATCH', body: change });
+}
+
+/**
  * Hikes in progress (departed and not completed, also after their expected return), with the hiker's contacts.
  * Returns ActiveHike[], earliest expected return first (then departure, then id).
  * Throws ApiError (401/403).

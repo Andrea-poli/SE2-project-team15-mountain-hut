@@ -42,20 +42,20 @@ import Loading from './Loading.jsx';
  * The slots of `date`: { slots, error } once the answer for that date has arrived, otherwise null.
  * The result remembers its date, so an old answer never shows under a newer date.
  */
-function useDaySlots(date) {
+function useDaySlots(date, loadSlots) {
   const [result, setResult] = useState(null);
 
   useEffect(() => {
     if (!isIsoDate(date)) return undefined;
     let cancelled = false;
-    listPublicSlots(date).then(
+    loadSlots(date).then(
       (slots) => !cancelled && setResult({ date, slots, error: null }),
       (err) => !cancelled && setResult({ date, slots: null, error: err.message }),
     );
     return () => {
       cancelled = true;
     };
-  }, [date]);
+  }, [date, loadSlots]);
 
   return result?.date === date ? result : null;
 }
@@ -104,12 +104,15 @@ export default function SlotPicker({
   currentSlotId,
   minNoticeHours,
   untilStart,
+  showPartySize = true,
+  loadSlots = listPublicSlots,
+  legend = 'Date, time and party size',
 }) {
   const ids = slotPickerFieldIds(idPrefix);
   const now = today ?? new Date();
   const minDate = toIsoDate(minNoticeHours ? new Date(now.getTime() + minNoticeHours * 60 * 60 * 1000) : now);
 
-  const day = useDaySlots(value.date);
+  const day = useDaySlots(value.date, loadSlots);
   const slots = day?.slots ?? null;
   const loading = isIsoDate(value.date) && !day;
   // Staff (MH-07, untilStart) first: a slot closed only by the 2-hour rule stays bookable until it starts;
@@ -151,7 +154,7 @@ export default function SlotPicker({
 
   return (
     <fieldset className="mb-2">
-      <legend className="visually-hidden">Date, time and party size</legend>
+      <legend className="visually-hidden">{legend}</legend>
 
       <FormField
         id={ids.date}
@@ -221,21 +224,23 @@ export default function SlotPicker({
         )}
       </Form.Group>
 
-      <FormField
-        id={ids.partySize}
-        label="Number of people"
-        icon={Users}
-        help="Everyone in your party, you included."
-        type="number"
-        inputMode="numeric"
-        min={1}
-        step={1}
-        value={value.partySize}
-        onChange={(e) => set('partySize', e.target.value)}
-        onBlur={() => onBlurField?.('partySize')}
-        required
-        error={errors.partySize}
-      />
+      {showPartySize && (
+        <FormField
+          id={ids.partySize}
+          label="Number of people"
+          icon={Users}
+          help="Everyone in your party, you included."
+          type="number"
+          inputMode="numeric"
+          min={1}
+          step={1}
+          value={value.partySize}
+          onChange={(e) => set('partySize', e.target.value)}
+          onBlur={() => onBlurField?.('partySize')}
+          required
+          error={errors.partySize}
+        />
+      )}
     </fieldset>
   );
 }

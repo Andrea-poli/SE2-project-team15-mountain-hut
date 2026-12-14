@@ -1,11 +1,12 @@
 // MH-13 FE1: staff view of a slot, its table occupancy and confirmed reservations.
 import { ArrowLeft, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import Alert from 'react-bootstrap/Alert';
 import Button from 'react-bootstrap/Button';
 import Card from 'react-bootstrap/Card';
 import Col from 'react-bootstrap/Col';
 import Row from 'react-bootstrap/Row';
-import { Link, useLocation, useParams } from 'react-router';
+import { generatePath, Link, useLocation, useNavigate, useParams } from 'react-router';
 import { getSlotBookings } from '../../api/staff.js';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
 import Loading from '../../components/Loading.jsx';
@@ -69,7 +70,7 @@ function TableCard({ table, bookings }) {
   );
 }
 
-function ReservationCard({ booking }) {
+function ReservationCard({ booking, slot }) {
   const seats = booking.tables.map(({ tableName, seats: assignedSeats }) => `${tableName}: ${assignedSeats}`).join(', ');
 
   return (
@@ -114,7 +115,14 @@ function ReservationCard({ booking }) {
           )}
         </div>
         <div className="d-flex align-items-center">
-          <Button type="button" variant="outline-primary">Change</Button>
+          <Button
+            as={Link}
+            to={generatePath(routes.staffChangeReservation, { id: booking.id })}
+            state={{ booking, slot }}
+            variant="outline-primary"
+          >
+            Change
+          </Button>
         </div>
       </Card.Body>
     </Card>
@@ -155,13 +163,13 @@ function TablesSection({ slot, bookings }) {
   );
 }
 
-function ReservationsSection({ bookings }) {
+function ReservationsSection({ bookings, slot }) {
   return (
     <section aria-labelledby="slot-reservations-heading">
       <h2 id="slot-reservations-heading" className="mb-3">Reservations ({bookings.length})</h2>
       {bookings.length > 0 ? (
         <ul className="list-unstyled d-grid gap-3 mb-0">
-          {bookings.map((booking) => <ReservationCard key={booking.id} booking={booking} />)}
+          {bookings.map((booking) => <ReservationCard key={booking.id} booking={booking} slot={slot} />)}
         </ul>
       ) : (
         <p className="text-body-secondary">No reservations for this slot.</p>
@@ -173,7 +181,17 @@ function ReservationsSection({ bookings }) {
 export default function StaffSlotPage() {
   const { id } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
+  const [reservationNotice, setReservationNotice] = useState(
+    () => location.state?.reservationChanged ?? null,
+  );
   const [result, setResult] = useState({ id: null, data: null, error: null });
+
+  useEffect(() => {
+    if (location.state?.reservationChanged) {
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    }
+  }, [location.pathname, location.search, location.state, navigate]);
 
   useEffect(() => {
     let cancelled = false;
@@ -210,7 +228,7 @@ export default function StaffSlotPage() {
       <>
         <SlotHeader slot={slot} totalSeats={totalSeats} bookedSeats={bookedSeats} freeSeats={freeSeats} />
         <TablesSection slot={slot} bookings={bookings} />
-        <ReservationsSection bookings={bookings} />
+        <ReservationsSection bookings={bookings} slot={slot} />
       </>
     );
   }
@@ -218,6 +236,11 @@ export default function StaffSlotPage() {
   return (
     <>
       <title>Slot details – Mountain Hut</title>
+      {reservationNotice && (
+        <Alert variant="success" dismissible onClose={() => setReservationNotice(null)}>
+          {reservationNotice}
+        </Alert>
+      )}
       <Link to={backToWeek} className="btn btn-outline-secondary d-inline-flex align-items-center gap-2 mb-4">
         <ArrowLeft aria-hidden="true" size={18} />
         Back to week view

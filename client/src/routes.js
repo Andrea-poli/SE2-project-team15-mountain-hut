@@ -15,6 +15,7 @@ export const routes = {
   changeBooking: '/my-bookings/:id/change', // MH-06 FE2
   staffSlots: '/staff/slots',
   staffSlot: '/staff/slots/:id',
+  staffChangeReservation: '/staff/bookings/:id/change',
   newSlot: '/staff/slots/new',
   changePassword: '/change-password', // MH-07: forced after a generated password, open to every logged-in user
   forgotPassword: '/forgot-password', // MH-07: ask for a reset link by email
@@ -35,6 +36,7 @@ export const pageRoles = {
   [routes.changeBooking]: ['hiker'], // MH-06
   [routes.staffSlots]: ['employee'],
   [routes.staffSlot]: ['employee'],
+  [routes.staffChangeReservation]: ['employee'],
   [routes.newSlot]: ['employee'],
   [routes.staffNewBooking]: ['employee'], // MH-07 FE2
   [routes.staffActiveHikes]: ['employee'], // MH-21 FE1
