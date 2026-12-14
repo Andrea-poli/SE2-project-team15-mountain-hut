@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mountain Hut API
-  version: 0.4.0
+  version: 0.4.1
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -134,15 +134,24 @@ info:
       numbers (team choice, planning section 7).
     * **Reservations of a slot (MH-13)** - the staff see the confirmed
       bookings of a slot with their hiker, seats per table and requirements
-      (`GET /api/staff/slots/{id}/bookings`), change a reservation
-      (`PATCH /api/staff/bookings/{id}`: slot, party size, requirements) and
-      move people across the tables (`PUT /api/staff/slots/{id}/seating`),
+      (`GET /api/staff/slots/{id}/bookings`) and change a reservation
+      (`PATCH /api/staff/bookings/{id}`: slot, party size, requirements),
       only until the slot starts (PO issue #60: no late change, so a started
       slot is read only). A changed booking is seated again as a new one (PO
-      issue #48); seats and tables are never added (PO issue #60). Every
+      issue #48); seats and tables are never added (PO issue #60). People
+      are never moved across the tables by hand: when people are added or
+      removed, the allocation algorithm seats the booking again (PO issue
+      #60). Every
       change is emailed to the hiker (PO issue #60), except temporary hikers,
       who have no email. No staff endpoint deletes a booking: only the warden
       does (MH-15, PO issue #60).
+
+    Version 0.4.1 (Sprint 4, MH-13, PO issue #60 of 11 Dec) removes the
+    seating plan of a slot (`PUT /api/staff/slots/{id}/seating` and the
+    `Seating` schema, planned as MH-13 BE3 / FE3): the system does not let
+    the staff move people or parties across the tables; when people are
+    added or removed, the allocation algorithm seats the booking again, as
+    `PATCH /api/staff/bookings/{id}` already does.
 
     Version 0.4.0 (Sprint 4, U1) adds MH-12 (occupancy in every `Slot` and
     `SlotTable`), MH-13 (the reservations of a slot, the staff change of a
@@ -233,7 +242,7 @@ tags:
   - name: staff
     description: >
       Staff-only work on hikers: bookings entered for hikers (MH-07), the
-      reservations and seating of a slot (MH-13), active hikes (MH-21) and
+      reservations of a slot and their change (MH-13), active hikes (MH-21) and
       overdue hikers (MH-24)
   - name: test-utils
     description: Only available when NODE_ENV is test/e2e
@@ -1800,104 +1809,6 @@ paths:
               example:
                 error: 'Slot not found'
 
-  /api/staff/slots/{id}/seating:
-    put:
-      tags: [staff]
-      summary: Save the seating plan of a slot (MH-13, Edit seating)
-      description: >
-        Employee and warden only; hikers receive 403. Replaces the seats per
-        table of every confirmed booking of the slot with the ones sent, to
-        move people across the tables (mockup UI-3). The staff decide where
-        people sit: the allocation rule is not applied. Checked in this order,
-        and nothing changes when a check fails: the slot exists (404) and has
-        not started (400: no late change, PO issue #60); the body is valid,
-        each booking once (400); the bookings sent are exactly the confirmed
-        bookings of the slot now, with the same party sizes and the same seats
-        per table as their `loadedTables`, otherwise they changed since the
-        page was loaded, also by another staff member saving the seating of the
-        same slot (409: reload the page); every table
-        belongs to the slot (400); the seats of each booking add up to its
-        party size (400: everybody seated); no table gets more people than its
-        seats (400: no extra seats or tables, PO issue #60). The seats are
-        saved in one transaction. After the commit each hiker whose seats
-        changed gets the "booking changed" email with the new seats (PO issue
-        #60); temporary hikers have no email, and a booking whose seats stay
-        the same gets none.
-      operationId: saveSlotSeating
-      security:
-        - sessionCookie: []
-      parameters:
-        - $ref: '#/components/parameters/Id'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/Seating'
-      responses:
-        '200':
-          description: The slot and its bookings after saving, as `GET /api/staff/slots/{id}/bookings`
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SlotBookings'
-        '400':
-          description: >
-            Invalid id or body, slot already started, a table that is not of
-            this slot, a booking not fully seated, or a table over its seats.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              examples:
-                badId:
-                  value: { error: 'id must be a positive integer' }
-                started:
-                  value: { error: 'This slot has already started' }
-                badBody:
-                  value: { error: 'Give each booking of the slot once, with its party size and tables' }
-                otherTable:
-                  value: { error: 'Table 99 is not a table of this slot' }
-                notSeated:
-                  value: { error: 'Booking 100: 4 people seated out of 5' }
-                overCapacity:
-                  value: { error: 'Table T2 has 4 seats, not 5' }
-        '401':
-          description: Not logged in
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: Logged in but not staff (hiker)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              example:
-                error: 'Staff only'
-        '404':
-          description: Unknown slot
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              example:
-                error: 'Slot not found'
-        '409':
-          description: >
-            The bookings sent are not the confirmed bookings of the slot now:
-            since the page was loaded one was added, cancelled, moved to
-            another slot, changed (also only its requirements: it was seated
-            again, PO issue #48) or seated differently by another staff member.
-            Nothing changed.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              example:
-                error: 'The bookings of this slot changed: reload the page'
-
   /api/hikes:
     get:
       tags: [hikes]
@@ -3071,86 +2982,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StaffSlotBooking'
-
-    Seating:
-      type: object
-      description: >
-        The seating plan of a slot (MH-13, Edit seating): every confirmed
-        booking of the slot, each once, with the party size and the seats per
-        table the page loaded (`loadedTables`, as `GET
-        /api/staff/slots/{id}/bookings` gave them) and its new seats per table
-        (`tables`). The loaded values let the server see that the bookings
-        changed since the page was loaded (409).
-      required: [bookings]
-      properties:
-        bookings:
-          type: array
-          items:
-            type: object
-            required: [id, partySize, loadedTables, tables]
-            properties:
-              id:
-                type: integer
-                minimum: 1
-                example: 100
-              partySize:
-                type: integer
-                minimum: 1
-                description: The party size of the booking, as the page loaded it.
-                example: 5
-              loadedTables:
-                type: array
-                minItems: 1
-                description: >
-                  The seats per table of the booking as the page loaded them
-                  (its `tables`, without the table names), in any order.
-                items:
-                  type: object
-                  required: [slotTableId, seats]
-                  properties:
-                    slotTableId:
-                      type: integer
-                      minimum: 1
-                      example: 9
-                    seats:
-                      type: integer
-                      minimum: 1
-                      example: 4
-              tables:
-                type: array
-                minItems: 1
-                description: >
-                  Where the party sits after saving: each table of the slot at
-                  most once, the seats adding up to `partySize`.
-                items:
-                  type: object
-                  required: [slotTableId, seats]
-                  properties:
-                    slotTableId:
-                      type: integer
-                      minimum: 1
-                      example: 9
-                    seats:
-                      type: integer
-                      minimum: 1
-                      example: 4
-      example:
-        bookings:
-          - id: 100
-            partySize: 5
-            loadedTables:
-              - { slotTableId: 9, seats: 4 }
-              - { slotTableId: 10, seats: 1 }
-            tables:
-              - { slotTableId: 9, seats: 3 }
-              - { slotTableId: 10, seats: 2 }
-          - id: 101
-            partySize: 2
-            loadedTables:
-              - { slotTableId: 10, seats: 2 }
-            tables:
-              - { slotTableId: 9, seats: 1 }
-              - { slotTableId: 10, seats: 1 }
 
     NewHike:
       type: object
