@@ -4,6 +4,7 @@
 // so the check, the time menu and a booking made in mock mode always agree.
 // TODO: remove when MH-04 BE1 is on dev, together with all mocks if the team drops mock mode.
 import { ApiError } from '../client.js';
+import { allocateSeats } from '../../utils/booking.js';
 import { loadBookings, TABLES } from './bookingStore.js';
 import { listPublicSlots } from './publicSlots.js';
 
@@ -27,22 +28,6 @@ function taken(slotId, tableId, ignoreBookingId) {
     .reduce((sum, t) => sum + t.seats, 0);
 }
 
-// One table if any has room (the one with the fewest free seats), otherwise the biggest tables first.
-// Close enough to the real rule (server/src/services/availability.js) for a mock.
-function allocate(free, partySize) {
-  const single = free.filter((t) => t.free >= partySize).sort((a, b) => a.free - b.free)[0];
-  if (single) return [{ table: single, seats: partySize }];
-  const split = [];
-  let left = partySize;
-  for (const table of [...free].sort((a, b) => b.free - a.free)) {
-    if (left === 0 || table.free === 0) continue;
-    const seats = Math.min(table.free, left);
-    split.push({ table, seats });
-    left -= seats;
-  }
-  return left === 0 ? split : null;
-}
-
 // ignoreBookingId (mock only, not in the API): the bookings mock passes it when a booking is changed (MH-06),
 // so that booking's own seats count as free.
 export async function checkAvailability(slotId, partySize, { ignoreBookingId } = {}) {
@@ -60,11 +45,14 @@ export async function checkAvailability(slotId, partySize, { ignoreBookingId } =
   if (!slot) throw new ApiError(404, 'Slot not found');
   if (slot.bookingState !== 'bookable') return NOT_AVAILABLE; // full, or closed for the user (2 h, staff: started)
 
-  const free = TABLES.map((t) => ({ ...t, free: t.seats - taken(slotId, t.id, ignoreBookingId) }));
-  const split = allocate(free, partySize);
+  const free = TABLES.map((table) => ({
+    ...table,
+    freeSeats: table.seats - taken(slotId, table.id, ignoreBookingId),
+  }));
+  const split = allocateSeats(free, partySize);
   if (!split) return NOT_AVAILABLE;
   return {
     available: true,
-    split: split.map(({ table, seats }) => ({ slotTableId: table.id, tableName: table.name, seats })),
+    split,
   };
 }
