@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mountain Hut API
-  version: 0.4.1
+  version: 0.4.2
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -127,9 +127,18 @@ info:
       issue #52). The current level is recorded only after its email was
       sent: if sending fails nothing is recorded, the error is logged and the
       email is tried again the next minute, so `lastEmailedLevel` is always a
-      level really emailed. Every staff page shows a popup for
+      level really emailed. With more wardens, the level is recorded when at
+      least one got the email; only the others are tried again, until the
+      next hour. Every staff page shows a popup for
       the overdue hikes (`GET /api/staff/hikes/overdue`, checked every minute
       by the client); dismissing it hides it until the next level (client).
+      When the hiker confirms the safe arrival after the warden was emailed,
+      the alerts stop, the wardens get a "hiker returned" email and the staff
+      pages show a popup (PO issue #69): the client sees that a hike with
+      `lastEmailedLevel` not `null` has left the overdue list. If that email
+      cannot be sent the safe arrival stays valid: the error is logged and
+      the email is not tried again. If the safe arrival is confirmed while an
+      overdue email is being sent, the "hiker returned" one follows it.
       A cancelled hike never becomes active, so it is never overdue.
     * **Occupancy (MH-12)** - every slot and every table of the staff answers
       (`Slot`) has `bookedSeats` (seats of the confirmed bookings, cancelled
@@ -149,10 +158,13 @@ info:
       who have no email. No staff endpoint deletes a booking: only the warden
       does (MH-15, PO issue #60).
 
-    Version 0.4.1 (MH-23 BE1) applies two new MH-23 clarifications of the
+    Version 0.4.2 (MH-23 BE1) applies two new MH-23 clarifications of the
     PO: each known party member has a first name and a last name (required)
     and an optional mobile number; the party can be given and changed until
     the hike starts (`PUT /api/hikes/{id}/party`, 409 once it has started).
+    Version 0.4.1 (MH-24, PO issue #69) adds the "hiker returned" email to
+    the wardens and popup of the staff pages, when a hiker the warden was
+    alerted about is back. No endpoint changes.
 
     Version 0.4.0 (Sprint 4, U1) adds MH-12 (occupancy in every `Slot` and
     `SlotTable`), MH-13 (the reservations of a slot, the staff change of a
@@ -2068,7 +2080,9 @@ paths:
         #53), so it never becomes active. In both cases `completedAt` is set,
         and `cancelled` tells them apart: `true` when the hike was still
         `planned`, `false` for a safe arrival. Only a hike already
-        completed answers 409, and it keeps its first `completedAt`. Pending PO
+        completed answers 409, and it keeps its first `completedAt`. If the
+        warden was already emailed that the hiker was overdue (MH-24), every
+        warden gets a "hiker returned" email (PO issue #69). Pending PO
         (planning question 6): staff cannot complete a hike for the hiker for
         now.
       operationId: completeHike
@@ -2369,6 +2383,54 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: 'No API endpoint for DELETE /api/test/emails'
+
+  /api/test/now:
+    put:
+      tags: [test-utils]
+      summary: Move the server clock
+      description: >
+        Available only when NODE_ENV is test or e2e; in any other environment
+        the route is not mounted at all. Sets "now" of the server to a hut
+        local date and time, or back to FAKE_NOW (or the real time) with
+        `null`, then runs the overdue check once (MH-24), as the check of
+        every minute would at that time. Used by the MH-24 E2E test to let a
+        hike become overdue; the test moves the clock back when it ends.
+        Added by MH-24 FT1.
+      operationId: setTestNow
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [now]
+              properties:
+                now:
+                  type: string
+                  nullable: true
+                  pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
+                  description: YYYY-MM-DDTHH:mm in hut local time, or null.
+                  example: '2026-11-02T12:30'
+      responses:
+        '204':
+          description: Clock moved, overdue check done
+        '400':
+          description: Not a valid hut local date and time, nor null
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'now must be YYYY-MM-DDTHH:mm in hut time, or null'
+        '404':
+          description: Route not mounted outside test/e2e environments
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'No API endpoint for PUT /api/test/now'
 
 components:
   parameters:
