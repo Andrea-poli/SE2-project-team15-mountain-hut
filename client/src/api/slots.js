@@ -14,7 +14,8 @@ export async function listSlots(from, to) {
   return apiFetch(`/api/slots?${query}`);
 }
 
-// POST /api/slots → 201 Slot | 400 InvalidSlot | 401 NotLoggedIn | 403 Forbidden
+// POST /api/slots { date, startTime, endTime, label, tables, menu? } (menu: issue #123)
+// → 201 Slot | 400 InvalidSlot | 401 NotLoggedIn | 403 Forbidden | 409 Error (overlap)
 export async function createSlot(slot) {
   if (useMocks) return (await mocks()).createSlot(slot);
   return apiFetch('/api/slots', { method: 'POST', body: slot });

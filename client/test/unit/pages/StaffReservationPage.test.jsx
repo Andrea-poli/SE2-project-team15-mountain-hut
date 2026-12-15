@@ -57,7 +57,12 @@ import { employee, hiker, warden } from '../../helpers/users.js';
 vi.mock('../../../src/api/auth.js', () => ({ me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() }));
 vi.mock('../../../src/api/publicSlots.js', () => ({ listPublicSlots: vi.fn() }));
 vi.mock('../../../src/api/bookings.js', () => ({ createBooking: vi.fn(), getBooking: vi.fn() }));
-vi.mock('../../../src/api/staff.js', () => ({ searchHikers: vi.fn(), createStaffBooking: vi.fn() }));
+// listOverdueHikes (MH-24): read by the layout's popup for staff, none overdue here.
+vi.mock('../../../src/api/staff.js', () => ({
+  searchHikers: vi.fn(),
+  createStaffBooking: vi.fn(),
+  listOverdueHikes: vi.fn(),
+}));
 
 // "Now": Tuesday 3 November 2026, 10:00 in the hut.
 const NOW = new Date(2026, 10, 3, 10, 0);
@@ -177,6 +182,7 @@ beforeEach(() => {
   vi.mocked(publicSlotsApi.listPublicSlots).mockResolvedValue(SLOTS);
   vi.mocked(staffApi.searchHikers).mockResolvedValue([]);
   vi.mocked(staffApi.createStaffBooking).mockResolvedValue(staffBooking());
+  vi.mocked(staffApi.listOverdueHikes).mockResolvedValue([]);
 });
 afterEach(() => {
   vi.useRealTimers();

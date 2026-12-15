@@ -1,5 +1,6 @@
-// Slot creation, copy of a week (MH-09) and time-derived slot state.
+// Slot creation, copy of a week (MH-09), time-derived slot state and occupancy (MH-12).
 import { now } from '../clock.js';
+import * as bookingDao from '../dao/bookingDao.js';
 import { getDb } from '../dao/db.js';
 import * as slotDao from '../dao/slotDao.js';
 import { withTransaction } from '../dao/transaction.js';
@@ -34,6 +35,33 @@ export function hasStarted(slot, current = now()) {
   return start.getTime() <= current.getTime();
 }
 
+/**
+ * The slots with their occupancy (MH-12): bookedSeats and freeSeats for each table and for the whole slot, from
+ * the confirmed bookings only (a cancelled booking frees its seats), past slots included. One query for all the
+ * slots. Almost full and full are decided by the client from the two numbers (openapi.yaml, "Occupancy").
+ * @param {object[]} slots as slotDao returns them
+ * @returns {Promise<object[]>} the same slots, in the same order, with bookedSeats and freeSeats added
+ */
+export async function withOccupancy(slots) {
+  const allocations = await bookingDao.allocationsForSlots(
+    await getDb(),
+    slots.map((slot) => slot.id),
+  );
+  const booked = new Map(allocations.map(({ slotTableId, seats }) => [slotTableId, seats]));
+  return slots.map((slot) => {
+    const tables = slot.tables.map((table) => {
+      const bookedSeats = booked.get(table.id) ?? 0;
+      return { ...table, bookedSeats, freeSeats: table.seats - bookedSeats };
+    });
+    const sum = (key) => tables.reduce((total, table) => total + table[key], 0);
+    return { ...slot, bookedSeats: sum('bookedSeats'), freeSeats: sum('freeSeats'), tables };
+  });
+}
+
+/**
+ * Checks a new slot, its optional menu included (issue #123: same rules as setSlotMenu, MH-10).
+ * @returns {string | null} the menu as it is stored: trimmed, null when missing, null or blank
+ */
 function validateNewSlot(slot) {
   if (!slot || typeof slot !== 'object') throw new BadRequest(MESSAGES.invalidSlot);
   const { date, startTime, endTime, tables } = slot;
@@ -57,6 +85,7 @@ function validateNewSlot(slot) {
     if (names.has(name)) throw new BadRequest(MESSAGES.duplicateTableNames);
     names.add(name);
   }
+  return slot.menu === undefined ? null : normalizeMenu(slot.menu);
 }
 
 /** True when two slots of the same day overlap. Adjacent turns (one ends when the other starts) do not. */
@@ -67,9 +96,10 @@ function overlap(a, b) {
 /**
  * Creates a slot and its tables atomically. Adjacent turns are allowed; an
  * overlap exists only when each slot starts before the other one ends.
+ * The menu is optional (issue #123): missing, null or blank text = no menu.
  */
 export async function createSlot(slot) {
-  validateNewSlot(slot);
+  const menu = validateNewSlot(slot);
   const db = await getDb();
 
   return withTransaction(db, async (transactionDb) => {
@@ -81,6 +111,7 @@ export async function createSlot(slot) {
       startTime: slot.startTime,
       endTime: slot.endTime,
       label: slot.label.trim(),
+      menu,
       tables: slot.tables.map(({ name, seats }) => ({ name: name.trim(), seats })),
     });
   });
@@ -166,10 +197,10 @@ const PREVIOUS_MENU_QUERY_MAX_LENGTH = 100;
 const PREVIOUS_MENU_LIMIT = 20;
 
 /**
- * Replaces or clears the menu of one slot. Menu length is checked after trimming;
- * null and blank text are stored as null.
+ * The menu as it is stored: trimmed, and null for null or blank text. Its length is checked after trimming.
+ * Used when a menu is set (MH-10) and when a slot is created with its menu (issue #123).
  */
-export async function setSlotMenu(slotId, menu) {
+function normalizeMenu(menu) {
   if (menu !== null && typeof menu !== 'string') throw new BadRequest(MESSAGES.invalidMenu);
 
   const trimmed = menu === null ? null : menu.trim();
@@ -177,6 +208,15 @@ export async function setSlotMenu(slotId, menu) {
   if (normalized !== null && normalized.length > MENU_MAX_LENGTH) {
     throw new BadRequest(MESSAGES.menuTooLong);
   }
+  return normalized;
+}
+
+/**
+ * Replaces or clears the menu of one slot. Menu length is checked after trimming;
+ * null and blank text are stored as null.
+ */
+export async function setSlotMenu(slotId, menu) {
+  const normalized = normalizeMenu(menu);
 
   const db = await getDb();
   return withTransaction(db, async (transactionDb) => {

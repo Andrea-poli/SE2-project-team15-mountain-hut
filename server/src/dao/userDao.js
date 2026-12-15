@@ -141,3 +141,13 @@ export async function updatePassword(db, id, expectedPasswordHash, passwordHash)
 export async function setPassword(db, id, passwordHash) {
   await db.run('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', [passwordHash, id]);
 }
+
+/**
+ * The email addresses of the warden accounts, in the order they were created (MH-24: the overdue alerts go to every
+ * warden, team choice in openapi.yaml). [] when there is none.
+ * @returns {Promise<string[]>}
+ */
+export async function findWardenEmails(db) {
+  const rows = await db.all("SELECT email FROM users WHERE role = 'warden' AND email IS NOT NULL ORDER BY id");
+  return rows.map((row) => row.email);
+}

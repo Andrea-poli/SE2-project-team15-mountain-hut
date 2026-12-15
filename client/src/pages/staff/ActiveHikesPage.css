@@ -12,6 +12,30 @@
   color: var(--mh-muted);
 }
 
+/* Name and, for an overdue hike, its badge (MH-24): the badge goes below the name when there is no room. */
+.mh-hike-who {
+  min-width: 0;
+}
+
+/* MH-24: an overdue hike's header is danger with white text and icons (6.7:1), its badge white with danger text
+   (6.7:1). The border is Bootstrap's border-danger. */
+.mh-hike-overdue .card-header {
+  background-color: var(--mh-danger);
+  border-bottom-color: var(--mh-danger);
+  color: var(--mh-on-primary);
+}
+
+.mh-hike-overdue .mh-hike-name svg {
+  color: var(--mh-on-primary);
+}
+
+.mh-overdue-badge {
+  background-color: var(--mh-on-primary);
+  color: var(--mh-danger);
+  font-size: 1rem;
+  padding: 0.35em 0.7em;
+}
+
 /* Expected return, at the right of the hiker's name (below it on a narrow screen). */
 .mh-hike-return {
   min-width: 0;
