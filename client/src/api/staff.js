@@ -2,6 +2,7 @@
 // POST /api/staff/bookings: Exactly one of hikerId | newHiker | temporaryHiker.
 // GET /api/staff/hikers?q=: Search by name, phone, email (min 2 chars).
 // GET /api/staff/hikes/active (MH-21): hikers on a hike now.
+// GET /api/staff/hikes/overdue (MH-24): the overdue ones, for the popup of the staff pages.
 import { apiFetch, useMocks } from './client.js';
 
 const mocks = () =>
@@ -44,4 +45,14 @@ export async function createStaffBooking(body) {
 export async function listActiveHikes() {
   if (useMocks) return (await hikeMocks()).listActiveHikes();
   return apiFetch('/api/staff/hikes/active');
+}
+
+/**
+ * Overdue hikes (2 hours or more after the expected return), the same items as listActiveHikes with `overdue`
+ * never null, in the same order (the most late first).
+ * Returns ActiveHike[]. Throws ApiError (401/403).
+ */
+export async function listOverdueHikes() {
+  if (useMocks) return (await hikeMocks()).listOverdueHikes();
+  return apiFetch('/api/staff/hikes/overdue');
 }
