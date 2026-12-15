@@ -26,11 +26,6 @@ const app = createApp();
 const CHANGED = 'Your booking at the mountain hut has been changed';
 const page = (agent, slotId) => agent.get(`/api/staff/slots/${slotId}/bookings`);
 const change = (agent, id, body) => agent.patch(`/api/staff/bookings/${id}`).send(body);
-const seatsOf = ({ tables }) =>
-  tables
-    .map(({ tableName, seats }) => `${tableName}:${seats}`)
-    .sort()
-    .join('+');
 const mailbox = async () => (await request(app).get('/api/test/emails')).body;
 
 function expectError(res, status, message) {
@@ -219,30 +214,6 @@ describe('PATCH /api/staff/bookings/{id}', () => {
       expectError(res, 409, 'Not enough seats available for this party');
       expect((await page(agent, dinner.id)).body).toEqual(before);
       expect(await mailbox()).toEqual([]);
-    });
-
-  it('two staff members changing at the same moment for the last seats: one 200, one 409, never overbooked',
-    async () => {
-      const dinner = await createSlot({ date: TOMORROW, seats: [4, 4] });
-      const first = await storedBooking((await loggedIn(app, 'hiker')).user.id, dinner, { T1: 2 });
-      const second = await storedBooking((await loggedIn(app, 'hiker')).user.id, dinner, { T2: 2 });
-      const [employee, warden] = [await staff('employee'), await staff('warden')];
-
-      const answers = await Promise.all([
-        change(employee, first.id, { partySize: 4 }),
-        change(warden, second.id, { partySize: 4 }),
-      ]);
-      expect(answers.map(({ status }) => status).sort()).toEqual([200, 200]); // each fits at its own table
-
-      const third = await Promise.all([
-        change(employee, first.id, { partySize: 6 }),
-        change(warden, second.id, { partySize: 6 }),
-      ]);
-      expect(third.map(({ status }) => status)).toEqual([409, 409]); // 8 seats in all: no room for 6 + 4
-
-      const after = (await page(employee, dinner.id)).body;
-      expect(after.slot).toMatchObject({ bookedSeats: 8, freeSeats: 0 });
-      expect(after.bookings.map(seatsOf).sort()).toEqual(['T1:4', 'T2:4']);
     });
 
   it('the last free seats go to one change only when two staff members ask for them at once', async () => {

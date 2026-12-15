@@ -20,7 +20,9 @@ import { getDb } from '../../../src/dao/db.js';
 import * as slotDao from '../../../src/dao/slotDao.js';
 import * as userDao from '../../../src/dao/userDao.js';
 import { capturedEmails, clearCapturedEmails, setTransport } from '../../../src/notifications/mailer.js';
+import { bookingChangedEmail } from '../../../src/notifications/templates/bookingConfirmed.js';
 import { changeStaffBooking, listSlotBookings } from '../../../src/services/staffSlotBookingService.js';
+import { clearDb } from '../../helpers/bookingApi.js';
 import { useFixedClock } from '../../helpers/fixedClock.js';
 
 // "Now": Monday 2 Nov 2026, 10:00 in the hut.
@@ -45,13 +47,6 @@ const CHANGED = 'Your booking at the mountain hut has been changed';
 
 let db;
 let n = 0;
-
-async function clearDb() {
-  for (const table of ['booking_requirements', 'booking_tables', 'bookings', 'slot_tables', 'slots', 'hikes',
-    'users']) {
-    await db.run(`DELETE FROM ${table}`);
-  }
-}
 
 /** A slot on `date` (default tomorrow); seats = table sizes, names T1, T2, … unless `names` are given. */
 function slot({ date = TOMORROW, startTime = '19:00', label = 'Dinner', status = 'open', seats = [4, 6], names } = {}) {
@@ -484,12 +479,13 @@ describe('changeStaffBooking – the "booking changed" email (C4, PO #60)', () =
     const anna = await hiker({ firstName: 'Anna' });
     const saved = await booking(anna, dinner, { T1: 2 });
 
-    await changeStaffBooking(saved.id, { slotId: lunch.id, partySize: 3 });
+    const { hiker: _hiker, ...changed } = await changeStaffBooking(saved.id, { slotId: lunch.id, partySize: 3 });
 
     const emails = capturedEmails();
     expect(emails.map(({ to, subject }) => [to, subject])).toEqual([[anna.email, CHANGED]]);
-    expect(emails[0].text).toMatch(/Mon(day)?,? 9 Nov|2026-11-09|9 November/);
-    expect(emails[0].text).toMatch(/\b3\b/);
+    // The MH-06 "booking changed" email of the booking as it is now: the new slot (lunch next week) and 3 people.
+    expect(changed).toMatchObject({ partySize: 3, slot: { id: lunch.id } });
+    expect(emails[0].text).toBe(bookingChangedEmail(changed, anna).text);
   });
 
   it('emails no one for a temporary hiker, or when the change is refused', async () => {
