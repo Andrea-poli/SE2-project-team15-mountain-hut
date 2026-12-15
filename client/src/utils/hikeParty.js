@@ -7,6 +7,7 @@
 //   const errors = validateParty(party);
 //   registerHike({ ...hike, ...partyRequestFields(party) });
 //   updateHikeParty(hike.id, partyUpdateFields(party));     // "Edit party" of My hikes: both keys, always
+//   isSameParty(party, partyFromHike(hike));                // "Edit party": nothing changed, nothing to send
 import { isPhone } from './phone.js';
 import { tooLongMessage } from './validation.js';
 
@@ -112,6 +113,27 @@ export function partyRequestFields(party) {
       ...(phone ? { phone } : {}),
     })),
   };
+}
+
+/**
+ * Whether two parties in the form say the same: the same number of people ("4" and " 04 " are the same; a wrong
+ * number never matches) and the same members in the same order, names trimmed, the same phones.
+ */
+export function isSameParty(party, other) {
+  const size = parsePartySize(party.partySize);
+  const sameSize = Number.isNaN(size) ? false : size === parsePartySize(other.partySize);
+  return (
+    sameSize &&
+    party.members.length === other.members.length &&
+    party.members.every((member, index) => {
+      const saved = other.members[index];
+      return (
+        member.firstName.trim() === saved.firstName.trim() &&
+        member.lastName.trim() === saved.lastName.trim() &&
+        member.phone === saved.phone
+      );
+    })
+  );
 }
 
 /** The body of PUT /api/hikes/{id}/party: both keys, `partySize` null and no members when no party is given. */

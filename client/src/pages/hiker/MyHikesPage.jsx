@@ -8,11 +8,8 @@ import {
   Info,
   MapPin,
   Mountain,
-  Smartphone,
   TriangleAlert,
-  UserRound,
   UserRoundPen,
-  Users,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Alert from 'react-bootstrap/Alert';
@@ -20,12 +17,12 @@ import Button from 'react-bootstrap/Button';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { listMyHikes } from '../../api/hikes.js';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
+import HikePartyLines from '../../components/HikePartyLines.jsx';
 import Loading from '../../components/Loading.jsx';
 import RefreshControl from '../../components/RefreshControl.jsx';
 import { routes } from '../../routes.js';
 import { currentLocalDateTime } from '../../utils/dates.js';
 import { formatDateTime } from '../../utils/format.js';
-import { formatPhone } from '../../utils/phone.js';
 import CompleteHikeDialog from './CompleteHikeDialog.jsx';
 import EditPartyDialog from './EditPartyDialog.jsx';
 
@@ -42,55 +39,6 @@ function scheduleText(hike) {
 /** MH-23: the party can be given or changed until the hike starts, never once it is completed or cancelled. */
 function canEditParty(hike) {
   return hike.state === 'planned' && hike.departureAt > currentLocalDateTime();
-}
-
-/** "Party not given", or "Only you" / "4 people · 2 of 3 members known" and the known members (phone: tel: link). */
-function PartyLines({ hike }) {
-  const { partySize, partyMembers } = hike;
-  if (partySize === null) {
-    return (
-      <div className="d-flex align-items-start gap-2">
-        <Users aria-hidden="true" size={18} className="flex-shrink-0 mt-1" />
-        <span>Party not given</span>
-      </div>
-    );
-  }
-  const others = partySize - 1;
-  return (
-    <>
-      <div className="d-flex align-items-start gap-2">
-        <Users aria-hidden="true" size={18} className="flex-shrink-0 mt-1" />
-        <span>
-          {partySize === 1 ? 'Only you' : `${partySize} people`}
-          {others > 0 && (
-            <span className="text-body-secondary">
-              {' · '}
-              {partyMembers.length} of {others} {others === 1 ? 'member' : 'members'} known
-            </span>
-          )}
-        </span>
-      </div>
-      {partyMembers.length > 0 && (
-        <ul className="list-unstyled d-grid gap-1 mb-0" aria-label={`Party members, ${hike.destination}`}>
-          {/* The server gives no member id: the saved order is the key, and it never changes on screen. */}
-          {partyMembers.map((member, index) => (
-            <li key={index} className="d-flex flex-wrap align-items-start column-gap-3 row-gap-1">
-              <span className="d-flex align-items-start gap-2">
-                <UserRound aria-hidden="true" size={18} className="flex-shrink-0 mt-1" />
-                {member.firstName} {member.lastName}
-              </span>
-              {member.phone && (
-                <span className="d-flex align-items-start gap-2">
-                  <Smartphone aria-hidden="true" size={18} className="flex-shrink-0 mt-1" />
-                  <a href={`tel:${member.phone}`}>{formatPhone(member.phone)}</a>
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
 }
 
 /** Why the dialog did not open: the hike read again is no longer in the state shown on its card. */
@@ -145,7 +93,7 @@ function HikeCard({ hike, registered, checking, onComplete, completeRef, onEditP
               <CalendarDays aria-hidden="true" size={18} className="flex-shrink-0 mt-1" />
               <span>{scheduleText(hike)}</span>
             </div>
-            <PartyLines hike={hike} />
+            <HikePartyLines hike={hike} />
           </div>
         </div>
         {hike.state !== 'completed' && (

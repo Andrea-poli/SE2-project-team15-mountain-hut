@@ -20,6 +20,7 @@ import { useEffect, useState } from 'react';
 import Form from 'react-bootstrap/Form';
 import { searchHikers } from '../api/staff.js';
 import { hikerPanelFieldIds, hikerSummaryText } from '../utils/hikerPanel.js';
+import { formatPhone } from '../utils/phone.js';
 import { MAX_LENGTH } from '../utils/validation.js';
 import ErrorMessage from './ErrorMessage.jsx';
 import FormField from './FormField.jsx';
@@ -65,7 +66,7 @@ function useHikerSearch(query) {
  */
 function HikerResult({ idPrefix, hiker, checked, onChoose }) {
   const name = [hiker.firstName, hiker.lastName].filter(Boolean).join(' ');
-  const contact = [hiker.email, hiker.phone].filter(Boolean).join(' · ');
+  const contact = [hiker.email, hiker.phone && formatPhone(hiker.phone)].filter(Boolean).join(' · ');
   return (
     <div className={`border rounded-3 px-3 py-2 mb-2${checked ? ' border-primary' : ''}`}>
       <Form.Check

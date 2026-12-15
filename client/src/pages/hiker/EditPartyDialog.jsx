@@ -4,9 +4,11 @@
 // the dialog cannot be closed.
 // 409 (the hike has started or is completed meanwhile) and 404 (gone): the message stays in the dialog, Save is
 // disabled and onStale() lets the page read the list again. Any other error stays here and can be tried again.
+// Save with the saved party unchanged sends nothing and says "Nothing to change" (as Change booking); while the party
+// differs from the saved one (and not while saving), a refresh or closing the tab asks first.
 // onSaved(hike) receives the hike returned by the server, with its new party. The page mounts the dialog only while
 // it is open, so it starts fresh each time, and it moves the focus itself when the dialog closes.
-import { CalendarDays, MapPin, Save } from 'lucide-react';
+import { CalendarDays, Info, MapPin, Save } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import Button from 'react-bootstrap/Button';
 import Form from 'react-bootstrap/Form';
@@ -15,7 +17,9 @@ import { updateHikeParty } from '../../api/hikes.js';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
 import HikePartyFields from '../../components/HikePartyFields.jsx';
 import { useFormErrors } from '../../hooks/useFormErrors.js';
+import { useUnsavedChangesWarning } from '../../hooks/useUnsavedChangesWarning.js';
 import {
+  isSameParty,
   parsePartySize,
   partyFieldIds,
   partyFromHike,
@@ -26,14 +30,19 @@ import {
 export default function EditPartyDialog({ hike, schedule, onHide, onSaved, onStale }) {
   const titleId = `${useId()}-title`;
   const idPrefix = `edit-party-${hike.id}`;
-  const [party, setParty] = useState(() => partyFromHike(hike));
+  const [saved] = useState(() => partyFromHike(hike));
+  const [party, setParty] = useState(saved);
   const [saving, setSaving] = useState(false);
+  const [nothingToChange, setNothingToChange] = useState(false);
   // The 409 / 404 message ({ message }): saving again cannot work.
   const [stale, setStale] = useState(null);
   const staleRef = useRef(null);
   const fieldIds = partyFieldIds(idPrefix, party);
   const { errors, setErrors, generalError, generalRef, checkOnSubmit, recheck, focusField, showGeneralError } =
     useFormErrors(validateParty, fieldIds);
+  const changed = !isSameParty(party, saved);
+  // Not while saving: on success the dialog closes, and the warning goes with it.
+  useUnsavedChangesWarning(changed && !saving);
 
   // Once the 409 / 404 message is on screen (Save is disabled by then), move the focus to it.
   useEffect(() => {
@@ -43,6 +52,7 @@ export default function EditPartyDialog({ hike, schedule, onHide, onSaved, onSta
   /** As in Register a hike: too many members shows on the number at once; otherwise only a shown error is checked. */
   function changeParty(nextParty) {
     setParty(nextParty);
+    setNothingToChange(false);
     const size = parsePartySize(nextParty.partySize);
     if (size !== null && !Number.isNaN(size) && nextParty.members.length > size - 1) {
       setErrors((current) => ({ ...current, partySize: validateParty(nextParty).partySize }));
@@ -53,7 +63,13 @@ export default function EditPartyDialog({ hike, schedule, onHide, onSaved, onSta
 
   async function submit(event) {
     event.preventDefault();
-    if (saving || stale || !checkOnSubmit(party)) return;
+    if (saving || stale) return;
+    setNothingToChange(false);
+    if (!checkOnSubmit(party)) return;
+    if (!changed) {
+      setNothingToChange(true);
+      return;
+    }
     setSaving(true);
     try {
       onSaved(await updateHikeParty(hike.id, partyUpdateFields(party)));
@@ -112,6 +128,14 @@ export default function EditPartyDialog({ hike, schedule, onHide, onSaved, onSta
           />
         </Modal.Body>
         <Modal.Footer className="flex-wrap">
+          <p role="status" className="flex-grow-1 d-flex align-items-center gap-2 mb-0 text-body-secondary">
+            {nothingToChange && (
+              <>
+                <Info aria-hidden="true" size={18} className="flex-shrink-0" />
+                Nothing to change
+              </>
+            )}
+          </p>
           <Button type="button" variant="outline-secondary" disabled={saving} onClick={onHide}>
             Cancel
           </Button>

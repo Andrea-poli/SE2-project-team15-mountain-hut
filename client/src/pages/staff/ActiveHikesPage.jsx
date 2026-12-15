@@ -6,6 +6,7 @@
 // has a danger border and a badge next to the name, in words too: "Overdue 3 h", "· warden emailed" once the
 // warden was emailed at the current level. The server lists the overdue hikes first.
 // The list is read again silently after every overdue read of the popup (once a minute, hooks/useOverdueNotices.js).
+// MH-23: the party of each hike (HikePartyLines, as in My hikes); phones as people read them, plain text.
 import {
   CalendarDays,
   Clock,
@@ -18,14 +19,17 @@ import {
   Smartphone,
   TriangleAlert,
   UserRound,
+  Users,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { listActiveHikes } from '../../api/staff.js';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
+import HikePartyLines from '../../components/HikePartyLines.jsx';
 import Loading from '../../components/Loading.jsx';
 import RefreshControl from '../../components/RefreshControl.jsx';
 import { OVERDUE_READ_EVENT } from '../../hooks/useOverdueNotices.js';
 import { formatDateTime } from '../../utils/format.js';
+import { formatPhone } from '../../utils/phone.js';
 import './ActiveHikesPage.css';
 
 /** A missing value, said in words (italic, muted). */
@@ -103,6 +107,9 @@ function HikeCard({ hike }) {
             <Detail icon={CalendarDays} label="Departure">
               {formatDateTime(hike.departureAt)}
             </Detail>
+            <Detail icon={Users} label="Party">
+              <HikePartyLines hike={hike} detail />
+            </Detail>
           </dl>
         </section>
         <section className="col-12 col-md-6" aria-labelledby={`hike-${hike.id}-contacts`}>
@@ -114,7 +121,7 @@ function HikeCard({ hike }) {
           </h3>
           <dl className="mh-hike-details">
             <Detail icon={Smartphone} label="Phone">
-              {hiker.phone ?? <Missing>No phone</Missing>}
+              {hiker.phone ? formatPhone(hiker.phone) : <Missing>No phone</Missing>}
             </Detail>
             <Detail icon={PhoneCall} label="Emergency contact">
               {hiker.emergencyContact ?? <Missing>No emergency contact</Missing>}

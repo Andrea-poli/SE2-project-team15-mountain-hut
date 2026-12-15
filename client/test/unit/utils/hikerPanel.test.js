@@ -145,7 +145,7 @@ describe('hikerSummaryText', () => {
     expect(
       hikerSummaryText({ firstName: 'Marco', lastName: 'Rossi', email: 'marco.rossi@example.com',
         phone: '+39 333 1234567', temporary: false }),
-    ).toBe('Marco Rossi · marco.rossi@example.com · +39 333 1234567');
+    ).toBe('Marco Rossi · marco.rossi@example.com · +39 333 123 4567');
   });
 
   it('marks a temporary hiker and skips the missing (null) parts', () => {
