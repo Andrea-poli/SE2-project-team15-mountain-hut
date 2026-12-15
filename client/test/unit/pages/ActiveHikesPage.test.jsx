@@ -21,6 +21,13 @@
 //      time and the focus back on "Refresh". A failed refresh keeps the list and the time, with the error above.
 //      After a failed first read, "Refresh" tries again.
 //  N   Navbar: "Active hikes" → /staff/hikes for employee and warden only (the full order: PageLayout.test.jsx).
+// MH-24 FT1 (FE2, mockup UI-8; `overdue` of ActiveHike in openapi.yaml 0.4.1):
+//  O1  An overdue hike has a badge next to the name, in words: "Overdue 3 h", and "Overdue 3 h · warden emailed"
+//      once the warden was emailed at its current level; a hike not overdue (overdue null) has none. The page
+//      keeps the server's order (overdue first).
+//  O2  After every read of the staff popup but the first (once a minute, components/OverdueNotices.test.jsx) the
+//      list is read again, silently: no "Refreshing…", the focus stays, the list stays until the new one arrives
+//      and when the read fails (with the error above it). Not after leaving the page.
 // The real server and the demo data are checked end to end in e2e/activeHikes.spec.js.
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -412,5 +419,117 @@ describe('Active hikes – navbar (N)', () => {
     await within(navbar()).findByRole(role, { name: ownEntry });
 
     expect(within(navbar()).queryByRole('link', { name: 'Active hikes' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Active hikes – overdue hikes (MH-24, O1)', () => {
+  const overdue = (hike, hoursLate, lastEmailedLevel) => ({
+    ...hike,
+    overdue: { hoursLate, level: Math.min(hoursLate, 6), lastEmailedLevel },
+  });
+
+  it('marks an overdue hike next to the name, with the hours late and whether the warden was emailed', async () => {
+    const lateAnna = overdue(ANNA, 2, null);
+    const hannah = { ...HANNAH, overdue: null };
+    vi.mocked(staffApi.listActiveHikes).mockResolvedValue([overdue(LUCA, 3, 3), lateAnna, hannah]);
+    renderActive();
+
+    const luca = await itemOf('Luca Verdi');
+    expect(within(luca).getByText('Overdue 3 h · warden emailed')).toBeInTheDocument();
+    expect(within(await itemOf('Anna Bianchi')).getByText('Overdue 2 h')).toBeInTheDocument();
+    expect(await itemOf('Hannah Hiker')).not.toHaveTextContent(/overdue|warden/i);
+    expect(names()).toEqual(['Luca Verdi', 'Anna Bianchi', 'Hannah Hiker']); // the server's order
+  });
+
+  it('says "warden emailed" only for the current level, and the real hours after 6', async () => {
+    vi.mocked(staffApi.listActiveHikes).mockResolvedValue([overdue(LUCA, 9, 6), overdue(ANNA, 4, 3)]);
+    renderActive();
+
+    expect(within(await itemOf('Luca Verdi')).getByText('Overdue 9 h · warden emailed')).toBeInTheDocument();
+    const anna = await itemOf('Anna Bianchi');
+    expect(within(anna).getByText('Overdue 4 h')).toBeInTheDocument();
+    expect(anna).not.toHaveTextContent('warden');
+  });
+});
+
+describe('Active hikes – read again with the staff popup (MH-24, O2)', () => {
+  const MINUTE = 60_000;
+
+  beforeEach(() => {
+    // The popup reads every minute: fake timers moving with the real time, so a test can jump one minute ahead.
+    vi.useRealTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(NOW);
+  });
+
+  function renderInLayout() {
+    vi.mocked(authApi.me).mockResolvedValue(employee);
+    return renderPage(<ActiveHikesPage />, {
+      path: ADDRESS,
+      layout: <PageLayout />,
+      guard: <RequireRole roles={pageRoles[routes.staffActiveHikes]} />,
+    });
+  }
+
+  async function nextMinute() {
+    // The first read starts after the layout is shown: wait for it, or this minute would only start that one.
+    await waitFor(() => expect(staffApi.listOverdueHikes).toHaveBeenCalled());
+    const before = vi.mocked(staffApi.listOverdueHikes).mock.calls.length;
+    await act(async () => vi.advanceTimersByTime(MINUTE));
+    expect(staffApi.listOverdueHikes).toHaveBeenCalledTimes(before + 1);
+    await act(async () => {});
+  }
+
+  it('reads the list again after each minute read of the popup, not after the first one', async () => {
+    renderInLayout();
+    await itemOf('Luca Verdi');
+    await waitFor(() => expect(staffApi.listOverdueHikes).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(staffApi.listActiveHikes).toHaveBeenCalledTimes(1);
+
+    vi.mocked(staffApi.listActiveHikes).mockResolvedValue([ANNA]);
+    await nextMinute();
+    await waitFor(() => expect(names()).toEqual(['Anna Bianchi']));
+    expect(staffApi.listActiveHikes).toHaveBeenCalledTimes(2);
+    await nextMinute();
+    expect(staffApi.listActiveHikes).toHaveBeenCalledTimes(3);
+  });
+
+  it('reads silently: no "Refreshing…", the focus and the list stay until the new list arrives', async () => {
+    renderInLayout();
+    await itemOf('Luca Verdi');
+    refreshButton().focus();
+    const read = pending();
+    vi.mocked(staffApi.listActiveHikes).mockReturnValue(read.promise);
+
+    await nextMinute();
+    expect(refreshButton()).toHaveTextContent('Refresh');
+    expect(refreshButton()).toBeEnabled();
+    expect(refreshButton()).toHaveFocus();
+    expect(names()).toEqual(['Luca Verdi', 'Hannah Hiker', 'Anna Bianchi']);
+
+    await act(async () => read.resolve([HANNAH]));
+    expect(names()).toEqual(['Hannah Hiker']);
+    expect(refreshButton()).toHaveFocus();
+  });
+
+  it('keeps the list when the silent read fails, with the error above it', async () => {
+    renderInLayout();
+    await itemOf('Luca Verdi');
+    vi.mocked(staffApi.listActiveHikes).mockRejectedValue(new ApiError(0, 'Cannot reach the server.'));
+
+    await nextMinute();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot reach the server.');
+    expect(names()).toEqual(['Luca Verdi', 'Hannah Hiker', 'Anna Bianchi']);
+  });
+
+  it('stops reading the list after leaving the page', async () => {
+    renderInLayout();
+    await itemOf('Luca Verdi');
+    await userEvent.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Slots' }));
+    await screen.findByText('Landed on /staff/slots');
+
+    await nextMinute();
+    expect(staffApi.listActiveHikes).toHaveBeenCalledTimes(1);
   });
 });
