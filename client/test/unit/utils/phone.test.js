@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { countryLabels, examplePhone, formatPhone, isPhone, pastedInternationalPhone } from '../../../src/utils/phone.js';
+import {
+  countryLabels, examplePhone, formatPhone, isPhone, pastedInternationalPhone,
+} from '../../../src/utils/phone.js';
 
 describe('isPhone', () => {
   it('accepts valid numbers in E.164 format', () => {

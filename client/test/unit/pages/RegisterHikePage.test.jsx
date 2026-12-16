@@ -528,15 +528,14 @@ describe('R8 registering a party', () => {
     expect(phone).toHaveAccessibleDescription(/Enter a valid mobile number/);
     expect(hikesApi.registerHike).not.toHaveBeenCalled();
 
-    await userEvent.type(first, 'Anna ');
-    await userEvent.clear(last);
-    await userEvent.type(last, ' Rossi ');
-    await userEvent.clear(phone);
-    await userEvent.type(phone, '3401234567');
+    fireEvent.change(first, { target: { value: ' Anna ' } });
+    await userEvent.click(last);
+    fireEvent.change(last, { target: { value: ' Rossi ' } });
+    fireEvent.change(phone, { target: { value: '3401234567' } });
     await userEvent.tab();
     await userEvent.click(add());
-    await userEvent.type(member(2, 'First name'), 'Luca');
-    await userEvent.type(member(2, 'Last name'), 'Verdi');
+    fireEvent.change(member(2, 'First name'), { target: { value: 'Luca' } });
+    fireEvent.change(member(2, 'Last name'), { target: { value: 'Verdi' } });
     await userEvent.click(submitButton());
     expect(hikesApi.registerHike).toHaveBeenCalledWith(expect.objectContaining({
       partySize: 4,

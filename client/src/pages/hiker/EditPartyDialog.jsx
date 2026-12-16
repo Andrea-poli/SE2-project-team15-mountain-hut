@@ -38,7 +38,7 @@ export default function EditPartyDialog({ hike, schedule, onHide, onSaved, onSta
   const [stale, setStale] = useState(null);
   const staleRef = useRef(null);
   const fieldIds = partyFieldIds(idPrefix, party);
-  const { errors, setErrors, generalError, generalRef, checkOnSubmit, recheck, focusField, showGeneralError } =
+  const { errors, setErrors, generalError, generalRef, checkOnSubmit, recheck, showGeneralError } =
     useFormErrors(validateParty, fieldIds);
   const changed = !isSameParty(party, saved);
   // Not while saving: on success the dialog closes, and the warning goes with it.
@@ -78,16 +78,6 @@ export default function EditPartyDialog({ hike, schedule, onHide, onSaved, onSta
       if (err.status === 409 || err.status === 404) {
         setStale({ message: err.message });
         onStale();
-      } else if (err.status === 400) {
-        // The server refused what the client accepts: the field the client check points at, else the message.
-        const fieldErrors = validateParty(party);
-        const field = Object.keys(fieldIds).find((name) => fieldErrors[name]);
-        if (field) {
-          setErrors({ [field]: fieldErrors[field] });
-          focusField(field);
-        } else {
-          showGeneralError(err.message);
-        }
       } else {
         showGeneralError(err.message);
       }

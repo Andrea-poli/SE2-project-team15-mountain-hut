@@ -21,7 +21,6 @@ import RequireRole from '../../../src/auth/RequireRole.jsx';
 import PageLayout from '../../../src/components/PageLayout.jsx';
 import MyHikesPage from '../../../src/pages/hiker/MyHikesPage.jsx';
 import { routes } from '../../../src/routes.js';
-import * as hikeParty from '../../../src/utils/hikeParty.js';
 import { CANCELLED, COMPLETED, hike, IN_PROGRESS, NOW } from '../../helpers/hikes.js';
 import { findNavLink } from '../../helpers/navbar.js';
 import { renderPage } from '../../helpers/renderPage.jsx';
@@ -254,7 +253,7 @@ describe('H7 Edit party', () => {
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
   });
 
-  it('ignores a second submit while saving and focuses a field error on recheck after a 400', async () => {
+  it('ignores a second submit while saving', async () => {
     let refuse;
     update.mockReturnValueOnce(new Promise((_, reject) => { refuse = reject; }));
     await openParty();
@@ -265,16 +264,9 @@ describe('H7 Edit party', () => {
     fireEvent.submit(saving.closest('form'));
     expect(update).toHaveBeenCalledTimes(1);
 
-    // The party rules are deterministic. Simulate a new error only on the defensive check after the reply.
-    const check = vi.spyOn(hikeParty, 'validateParty').mockReturnValueOnce({ partySize: 'Invalid party size' });
-    try {
-      await act(async () => refuse(new ApiError(400, 'Invalid party')));
-      expect(size()).toHaveAccessibleDescription(/Invalid party size/);
-      expect(size()).toHaveFocus();
-      expect(save()).toBeEnabled();
-    } finally {
-      check.mockRestore();
-    }
+    await act(async () => refuse(new ApiError(500, 'Save failed')));
+    expect(screen.getByText('Save failed')).toBeVisible();
+    expect(save()).toBeEnabled();
   });
 
   it.each([400, 500])('keeps the number after a %i and allows another save', async (status) => {
