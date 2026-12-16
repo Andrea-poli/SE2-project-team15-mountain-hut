@@ -14,6 +14,7 @@ import {
   registerHike,
   toHike,
   updateParty,
+  validateParty,
   validateNewHike,
 } from '../../../src/services/hikeService.js';
 import * as userDao from '../../../src/dao/userDao.js';
@@ -100,6 +101,125 @@ describe('validateNewHike', () => {
     for (const body of [undefined, null, 'Viso Mozzo', 42]) {
       expect(() => validateNewHike(body, NOW), String(body)).toThrow('destination is required');
     }
+  });
+});
+
+describe('validateParty', () => {
+  it('defaults an omitted party to no party', () => {
+    expect(validateParty({})).toEqual(NO_PARTY);
+  });
+
+  it('accepts a party size without known members', () => {
+    expect(validateParty({ partySize: 1 })).toEqual({ partySize: 1, partyMembers: [] });
+  });
+
+  it('has no upper limit on party size', () => {
+    expect(validateParty({ partySize: 1_000_000 })).toEqual({ partySize: 1_000_000, partyMembers: [] });
+  });
+
+  it('accepts exactly partySize minus one known members', () => {
+    const partyMembers = [
+      { firstName: 'Anna', lastName: 'Bianchi' },
+      { firstName: 'Luca', lastName: 'Verdi' },
+    ];
+
+    expect(validateParty({ partySize: 3, partyMembers })).toEqual({
+      partySize: 3,
+      partyMembers: partyMembers.map((member) => ({ ...member, phone: null })),
+    });
+  });
+
+  it('trims names without changing their case and normalises the optional phone number', () => {
+    expect(validateParty({
+      partySize: 2,
+      partyMembers: [{ firstName: '  aNNa ', lastName: ' BIANCHI  ', phone: ' +39 347 222 1111 ' }],
+    })).toEqual({
+      partySize: 2,
+      partyMembers: [{ firstName: 'aNNa', lastName: 'BIANCHI', phone: '+393472221111' }],
+    });
+  });
+
+  it.each([
+    ['zero', 0],
+    ['negative', -1],
+    ['fractional', 1.5],
+    ['text', '2'],
+  ])('refuses a %s party size with the contract error', (_case, partySize) => {
+    expect(() => validateParty({ partySize })).toThrow(expect.objectContaining({
+      status: 400,
+      message: MESSAGES.badPartySize,
+    }));
+  });
+
+  it('refuses a non-list of party members with the contract error', () => {
+    expect(() => validateParty({ partySize: 2, partyMembers: {} })).toThrow(expect.objectContaining({
+      status: 400,
+      message: MESSAGES.badMembers,
+    }));
+  });
+
+  it('refuses members when the party size is absent', () => {
+    expect(() => validateParty({ partyMembers: [{ firstName: 'Anna', lastName: 'Bianchi' }] }))
+      .toThrow(expect.objectContaining({ status: 400, message: MESSAGES.membersWithoutSize }));
+  });
+
+  it('refuses more than partySize minus one known members', () => {
+    const member = { firstName: 'Anna', lastName: 'Bianchi' };
+
+    expect(() => validateParty({ partySize: 2, partyMembers: [member, member] }))
+      .toThrow(expect.objectContaining({ status: 400, message: MESSAGES.tooManyMembers }));
+  });
+
+  it.each([
+    ['missing first name', { lastName: 'Bianchi' }],
+    ['empty first name', { firstName: '  ', lastName: 'Bianchi' }],
+    ['missing last name', { firstName: 'Anna' }],
+    ['empty last name', { firstName: 'Anna', lastName: '' }],
+  ])('refuses a member with a %s', (_case, member) => {
+    expect(() => validateParty({ partySize: 2, partyMembers: [member] }))
+      .toThrow(expect.objectContaining({ status: 400, message: MESSAGES.memberWithoutName }));
+  });
+
+  it('refuses a party member that is not an object', () => {
+    expect(() => validateParty({ partySize: 2, partyMembers: [null] }))
+      .toThrow(expect.objectContaining({ status: 400, message: MESSAGES.memberWithoutName }));
+  });
+
+  it.each([
+    ['first name', { firstName: 'f'.repeat(101), lastName: 'Bianchi' }],
+    ['last name', { firstName: 'Anna', lastName: 'l'.repeat(101) }],
+  ])('refuses a party member %s over 100 characters', (_case, member) => {
+    expect(() => validateParty({ partySize: 2, partyMembers: [member] }))
+      .toThrow(expect.objectContaining({ status: 400, message: MESSAGES.longMemberName }));
+  });
+
+  it('accepts 100 characters in each required name', () => {
+    const member = { firstName: 'f'.repeat(100), lastName: 'l'.repeat(100) };
+
+    expect(validateParty({ partySize: 2, partyMembers: [member] })).toEqual({
+      partySize: 2,
+      partyMembers: [{ ...member, phone: null }],
+    });
+  });
+
+  it.each([undefined, null, '', '   '])('treats an omitted or empty phone as not given (%s)', (phone) => {
+    const member = { firstName: 'Anna', lastName: 'Bianchi', phone };
+
+    expect(validateParty({ partySize: 2, partyMembers: [member] }).partyMembers[0].phone).toBeNull();
+  });
+
+  it('refuses an invalid optional phone number with the contract error', () => {
+    expect(() => validateParty({
+      partySize: 2,
+      partyMembers: [{ firstName: 'Anna', lastName: 'Bianchi', phone: 'not a phone' }],
+    })).toThrow(expect.objectContaining({ status: 400, message: 'Mobile number is not valid' }));
+  });
+
+  it('refuses a non-text optional phone number with the contract error', () => {
+    expect(() => validateParty({
+      partySize: 2,
+      partyMembers: [{ firstName: 'Anna', lastName: 'Bianchi', phone: 123 }],
+    })).toThrow(expect.objectContaining({ status: 400, message: 'Mobile number is not valid' }));
   });
 });
 

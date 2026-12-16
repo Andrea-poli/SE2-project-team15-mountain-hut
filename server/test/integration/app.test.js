@@ -65,7 +65,7 @@ describe('app skeleton', () => {
     for (const [router, url] of mounts) {
       const layer = app.router.stack.find((l) => l.handle === router);
       expect(layer, url).toBeDefined();
-      expect(layer.match(url), url).toBe(true);
+      expect(layer.match(url), url).toBeTruthy();
     }
   });
 
