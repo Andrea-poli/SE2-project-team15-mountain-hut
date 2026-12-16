@@ -21,7 +21,20 @@ export default class ErrorBoundary extends Component {
         <p>This page could not be shown. Please try again later.</p>
         {/* A full reload, not a router Link: it also recovers when the error is on the home page
             itself, or when the code of a page could not be downloaded (e.g. after a new release). */}
-        <a href={routes.home}>Go to the home page</a>
+        <button
+          type="button"
+          className="btn btn-outline-secondary me-2 mb-2"
+          onClick={() => window.history.back()}
+        >
+          Go back
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary mb-2"
+          onClick={() => window.location.assign(routes.home)}
+        >
+          Go to the home page
+        </button>
       </>
     );
   }
