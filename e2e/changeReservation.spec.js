@@ -5,11 +5,11 @@
 //      allergy; the slot page shows the new party, the hiker gets the "booking changed" email.
 //   E2 The time slot can be changed (PO #60): the reservation moves to another slot of the day; the change page
 //      also works opened from its address (a new tab, a saved link).
-// (The seating plan of the planning, "move a party to another table", was dropped after the PO answer on #60.)
 //
 // Data: the demo seed on E2E_NOW (Mon 2 Nov 2026, 10:00), employee@example.com / employeepass; the seed has slots up
 // to 16 Nov. Each test creates its own slots on a day of its own, one per project (desktop and phone share the
-// database), and a new hiker who books through the API.
+// database), and a new hiker who books through the API. The days are used by no other spec: 18 Nov is
+// newSlotMenu.spec.js, 20 Nov passwordRecovery.spec.js, and copyWeek.spec.js needs 23 Nov – 6 Dec empty.
 import { randomUUID } from 'node:crypto';
 import { expectAccessible } from './helpers/axe.js';
 import { registerHiker } from './helpers/booking.js';
@@ -24,8 +24,8 @@ const TABLES = [
 ];
 const CONFIRMED = 'Your booking at the mountain hut is confirmed';
 const CHANGED = 'Your booking at the mountain hut has been changed';
-// E1: Wed 18 Nov (desktop) or Thu 19 Nov (phone), in the week of Mon 16 Nov. E2: Sat 21 or Sun 22 Nov.
-const E1_DAY = { desktop: ['2026-11-18', 'Wed 18 Nov'], phone: ['2026-11-19', 'Thu 19 Nov'] };
+// E1: Tue 17 Nov (desktop) or Thu 19 Nov (phone), in the week of Mon 16 Nov. E2: Sat 21 or Sun 22 Nov.
+const E1_DAY = { desktop: ['2026-11-17', 'Tue 17 Nov'], phone: ['2026-11-19', 'Thu 19 Nov'] };
 const E2_DAY = { desktop: ['2026-11-21', 'Sat 21 Nov'], phone: ['2026-11-22', 'Sun 22 Nov'] };
 
 const project = () => test.info().project.name;

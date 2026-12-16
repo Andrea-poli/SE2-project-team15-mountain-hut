@@ -2,7 +2,7 @@
 // the story MH-13 ("add new people to a party", "change / add dietary restrictions or allergies"), the PO answers
 // (SE2-Polito/AY26-27-Mountain-Hut#60: the time slot can be changed, only until the slot starts, no extra seats or
 // tables, every change emailed, people never moved by hand; #48: a change is seated again as a new booking),
-// mockup UI-4 and docs/openapi.yaml 0.4.1 (GET /api/staff/slots/{id}/bookings, PATCH /api/staff/bookings/{id} →
+// and docs/openapi.yaml 0.4.1 (GET /api/staff/slots/{id}/bookings, PATCH /api/staff/bookings/{id} →
 // StaffSlotBooking). Behaviour only: roles, labels, visible text and the API calls; layout and styling are free.
 //
 //  C1  routes.staffChangeReservation ('/staff/slots/:slotId/bookings/:id/change'): employee and warden. The page

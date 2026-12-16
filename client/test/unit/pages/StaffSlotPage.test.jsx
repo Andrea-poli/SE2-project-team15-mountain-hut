@@ -1,6 +1,6 @@
 // MH-13 FT1 – unit tests of the staff slot page (StaffSlotPage, MH-13 FE1), written from the story MH-13, the PO
 // answers (SE2-Polito/AY26-27-Mountain-Hut#60: changes only until the slot starts, no manual moves across the
-// tables; #48: a change is a new booking), mockup UI-2 and docs/openapi.yaml 0.4.1 (GET
+// tables; #48: a change is a new booking) and docs/openapi.yaml 0.4.1 (GET
 // /api/staff/slots/{id}/bookings → SlotBookings). Behaviour only: roles, labels, visible text and the API calls;
 // layout and styling are free. The change page is in StaffChangeReservationPage.test.jsx.
 //
