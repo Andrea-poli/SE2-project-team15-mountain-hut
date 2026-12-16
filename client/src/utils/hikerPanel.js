@@ -2,7 +2,7 @@
 // Three ways to say who a staff booking is for (openapi NewStaffBooking): an existing hiker found by the
 // search, a new full hiker (a regular profile; the server generates the password, PO #36), or a quick entry
 // (a temporary hiker: first name and optional phone, who cannot log in, PO #5).
-import { isPhone } from './phone.js';
+import { formatPhone, isPhone } from './phone.js';
 import { isBlank, isEmail, MAX_LENGTH, tooLongMessage } from './validation.js';
 
 /** The panel's value: the chosen mode and what each mode holds (switching mode keeps what was typed). */
@@ -91,8 +91,8 @@ export function staffBookingHiker({ mode, hikerId, newHiker, temporaryHiker }) {
   };
 }
 
-/** "Marco Rossi · marco.rossi@example.com · +39 333 1234567", "Giulia · temporary hiker" (search results). */
+/** "Marco Rossi · marco.rossi@example.com · +39 333 123 4567", "Giulia · temporary hiker" (the chosen hiker). */
 export function hikerSummaryText({ firstName, lastName, email, phone, temporary }) {
   const name = [firstName, lastName].filter(Boolean).join(' ');
-  return [name, email, phone, temporary ? 'temporary hiker' : null].filter(Boolean).join(' · ');
+  return [name, email, phone && formatPhone(phone), temporary ? 'temporary hiker' : null].filter(Boolean).join(' · ');
 }

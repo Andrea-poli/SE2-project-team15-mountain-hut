@@ -11,7 +11,6 @@ import {
   NotebookPen,
   PhoneCall,
   Search,
-  Smartphone,
   UserPlus,
   UserRound,
   UserRoundCheck,
@@ -19,21 +18,17 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Form from 'react-bootstrap/Form';
-import PhoneInput from 'react-phone-number-input';
-import flags from 'react-phone-number-input/flags';
-import 'react-phone-number-input/style.css'; // as in RegisterPage: without it the flag fills the whole width
 import { searchHikers } from '../api/staff.js';
 import { hikerPanelFieldIds, hikerSummaryText } from '../utils/hikerPanel.js';
-import { countryLabels, examplePhone } from '../utils/phone.js';
+import { formatPhone } from '../utils/phone.js';
 import { MAX_LENGTH } from '../utils/validation.js';
 import ErrorMessage from './ErrorMessage.jsx';
 import FormField from './FormField.jsx';
 import Loading from './Loading.jsx';
-import PhoneCountrySelect from './PhoneCountrySelect.jsx';
+import PhoneField from './PhoneField.jsx';
 
 const MIN_QUERY = 2;
 const DEBOUNCE_MS = 300;
-const DEFAULT_PHONE_COUNTRY = 'IT';
 const MODES = [
   { mode: 'existing', label: 'Existing hiker', icon: UserRoundCheck },
   { mode: 'new', label: 'New hiker', icon: UserPlus },
@@ -64,36 +59,6 @@ function useHikerSearch(query) {
   return result?.query === q ? { state: 'done', ...result } : { state: 'loading' };
 }
 
-/** A mobile number field as on the registration page: E.164 value, country menu with its calling code. */
-function PhoneField({ id, label, help, value, onChange, onBlur, error, required }) {
-  const [country, setCountry] = useState(DEFAULT_PHONE_COUNTRY);
-  return (
-    <FormField
-      id={id}
-      as={PhoneInput}
-      label={label}
-      icon={Smartphone}
-      help={help}
-      defaultCountry={DEFAULT_PHONE_COUNTRY}
-      addInternationalOption={false}
-      labels={countryLabels}
-      flags={flags}
-      countrySelectComponent={PhoneCountrySelect}
-      countrySelectProps={{ 'aria-label': 'Country' }}
-      onCountryChange={setCountry}
-      placeholder={examplePhone(country)}
-      initialValueFormat="national"
-      focusInputOnCountrySelection={false}
-      autoComplete="off"
-      value={value || undefined}
-      onChange={(phone) => onChange(phone ?? '')}
-      onBlur={onBlur}
-      required={required}
-      error={error}
-    />
-  );
-}
-
 /**
  * One search result: a radio in a bordered card (primary border when chosen). The label holds, in this order,
  * the name (bold) with the "temporary hiker" badge, then "email · phone" on a muted line, so the radio's
@@ -101,7 +66,7 @@ function PhoneField({ id, label, help, value, onChange, onBlur, error, required 
  */
 function HikerResult({ idPrefix, hiker, checked, onChoose }) {
   const name = [hiker.firstName, hiker.lastName].filter(Boolean).join(' ');
-  const contact = [hiker.email, hiker.phone].filter(Boolean).join(' · ');
+  const contact = [hiker.email, hiker.phone && formatPhone(hiker.phone)].filter(Boolean).join(' · ');
   return (
     <div className={`border rounded-3 px-3 py-2 mb-2${checked ? ' border-primary' : ''}`}>
       <Form.Check

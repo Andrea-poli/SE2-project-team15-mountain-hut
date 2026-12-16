@@ -63,6 +63,8 @@ function activeHike(id, fields, hikerFields) {
     passagePoints: 'Lago Chiaretto, Colle del Viso',
     departureAt: '2026-11-02T08:00',
     expectedReturnAt: '2026-11-02T14:00',
+    partySize: null,
+    partyMembers: [],
     state: 'inProgress',
     cancelled: false,
     completedAt: null,
@@ -263,6 +265,7 @@ describe('Active hikes – the list (A2–A7)', () => {
       Route: 'normal route from Rifugio Quintino Sella',
       'Passage points': 'Rifugio Quintino Sella, Passo delle Sagnette',
       Departure: 'Mon 2 Nov 2026, 04:00',
+      Party: 'Party not given',
       Phone: '+39 333 123 4567',
       'Emergency contact': 'Maria Verdi, +39 333 765 4321',
       Email: 'luca.verdi@example.com',
@@ -532,4 +535,15 @@ describe('Active hikes – read again with the staff popup (MH-24, O2)', () => {
     await nextMinute();
     expect(staffApi.listActiveHikes).toHaveBeenCalledTimes(1);
   });
+});
+
+it('MH-23 shows a lone hiker and the known companion in the staff party details', async () => {
+  vi.mocked(staffApi.listActiveHikes).mockResolvedValue([
+    { ...LUCA, partySize: 1 },
+    { ...ANNA, partySize: 2, partyMembers: [{ firstName: 'Eva', lastName: 'Verdi', phone: null }] },
+  ]);
+  renderActive();
+  expect(await screen.findByText('Alone')).toBeVisible();
+  expect(screen.getByText('Eva Verdi')).toBeVisible();
+  expect(screen.getByText(/1 of 1 member known/)).toBeVisible();
 });

@@ -565,6 +565,28 @@ describe('hike DAO', () => {
     await expect(hikeDao.findById(db, id)).resolves.toMatchObject({ completedAt: '2026-11-28T15:00:00.000Z' });
   });
 
+  it('findPartyMembersOf returns an empty map when given no hike ids', async () => {
+    await expect(hikeDao.findPartyMembersOf(db, [])).resolves.toEqual(new Map());
+  });
+
+  it('findPartyMembersOf groups multiple members of the same hike', async () => {
+    const hikerId = await insertUser(db, { email: 'hike-party-list@example.com' });
+    const created = await hike(hikerId, '2026-11-28T08:30', '2026-11-28T16:00', {
+      partySize: 3,
+      partyMembers: [
+        { firstName: 'Anna', lastName: 'Bianchi' },
+        { firstName: 'Luca', lastName: 'Verdi' },
+      ],
+    });
+
+    await expect(hikeDao.findPartyMembersOf(db, [created.id])).resolves.toEqual(new Map([
+      [created.id, [
+        { firstName: 'Anna', lastName: 'Bianchi', phone: null },
+        { firstName: 'Luca', lastName: 'Verdi', phone: null },
+      ]],
+    ]));
+  });
+
   it('create saves the party size and members; findPartyMembers gives them in order, null if missing', async () => {
     const hikerId = await insertUser(db, { email: 'hike-party@example.com' });
     const partyMembers = [

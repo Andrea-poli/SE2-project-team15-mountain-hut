@@ -10,11 +10,19 @@ import { registerHike } from '../../api/hikes.js';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
 import FieldLabel from '../../components/FieldLabel.jsx';
 import FormField from '../../components/FormField.jsx';
+import HikePartyFields from '../../components/HikePartyFields.jsx';
 import { suggestedHikes } from '../../content/hikes.js';
 import { useFormErrors } from '../../hooks/useFormErrors.js';
 import { useUnsavedChangesWarning } from '../../hooks/useUnsavedChangesWarning.js';
 import { routes } from '../../routes.js';
-import { isIsoDate, toIsoDate } from '../../utils/dates.js';
+import { currentLocalDateTime, isIsoDate } from '../../utils/dates.js';
+import {
+  EMPTY_PARTY,
+  parsePartySize,
+  partyFieldIds,
+  partyRequestFields,
+  validateParty,
+} from '../../utils/hikeParty.js';
 
 const FIELD_IDS = {
   destination: 'hike-destination',
@@ -40,12 +48,6 @@ function validDateTime(value) {
     minute >= 0 &&
     minute <= 59
   );
-}
-
-function currentLocalDateTime() {
-  const now = new Date();
-  const pad = (value) => String(value).padStart(2, '0');
-  return `${toIsoDate(now)}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
 function validateHike(values) {
@@ -84,6 +86,11 @@ function validateHike(values) {
   return errors;
 }
 
+/** The whole form: the hike fields (validateHike) and its party (`values.party`, utils/hikeParty.js). */
+function validateForm(values) {
+  return { ...validateHike(values), ...validateParty(values.party) };
+}
+
 const initialValues = {
   destination: '',
   route: '',
@@ -96,15 +103,37 @@ export default function RegisterHikePage() {
   const navigate = useNavigate();
   const [values, setValues] = useState(initialValues);
   const [selectedHikeId, setSelectedHikeId] = useState('');
+  const [party, setParty] = useState(EMPTY_PARTY);
   const [submitting, setSubmitting] = useState(false);
+  // Form order: the hike fields, then the number of people and each member's fields.
+  const fieldIds = { ...FIELD_IDS, ...partyFieldIds('hike', party) };
+  const form = { ...values, party };
   const { errors, setErrors, generalError, generalRef, checkOnSubmit, recheck, focusField, showGeneralError } =
-    useFormErrors(validateHike, FIELD_IDS);
-  useUnsavedChangesWarning(Object.values(values).some(Boolean) && !submitting);
+    useFormErrors(validateForm, fieldIds);
+  const partyGiven = party.partySize !== '' || party.members.length > 0;
+  useUnsavedChangesWarning((Object.values(values).some(Boolean) || partyGiven) && !submitting);
 
   function updateValue(event) {
     const { name, value } = event.target;
     const nextValues = { ...values, [name]: value };
     setValues(nextValues);
+  }
+
+  /**
+   * A number of people lower than the members already added shows "too many members" on the number at once (the
+   * members are never removed: the hiker chooses what to change). Any other party change checks the number again
+   * only when it already shows an error, so raising the number or removing a member clears it. The other errors of
+   * the party appear on submit, as in the rest of the form.
+   */
+  function changeParty(nextParty) {
+    setParty(nextParty);
+    const nextForm = { ...values, party: nextParty };
+    const size = parsePartySize(nextParty.partySize);
+    if (size !== null && !Number.isNaN(size) && nextParty.members.length > size - 1) {
+      setErrors((current) => ({ ...current, partySize: validateForm(nextForm).partySize }));
+    } else {
+      recheck('partySize', nextForm);
+    }
   }
 
   function selectSuggestedHike(event) {
@@ -128,7 +157,7 @@ export default function RegisterHikePage() {
 
   async function submit(event) {
     event.preventDefault();
-    if (submitting || !checkOnSubmit(values)) return;
+    if (submitting || !checkOnSubmit(form)) return;
 
     setSubmitting(true);
     try {
@@ -138,12 +167,13 @@ export default function RegisterHikePage() {
         passagePoints: values.passagePoints.trim() || null,
         departureAt: values.departureAt,
         expectedReturnAt: values.expectedReturnAt,
+        ...partyRequestFields(party),
       });
       navigate(routes.myHikes, { replace: true, state: { hikeRegistered: true, hike } });
     } catch (err) {
       if (err.status === 400) {
-        const fieldErrors = validateHike(values);
-        const field = Object.keys(FIELD_IDS).find((name) => fieldErrors[name]);
+        const fieldErrors = validateForm(form);
+        const field = Object.keys(fieldIds).find((name) => fieldErrors[name]);
         if (field) {
           setErrors({ [field]: fieldErrors[field] });
           focusField(field);
@@ -199,7 +229,7 @@ export default function RegisterHikePage() {
                 icon={MapPin}
                 value={values.destination}
                 onChange={updateValue}
-                onBlur={() => recheck('destination', values)}
+                onBlur={() => recheck('destination', form)}
                 error={errors.destination}
                 characterLimit={MAX_LENGTH.destination}
                 required
@@ -213,7 +243,7 @@ export default function RegisterHikePage() {
                 rows={3}
                 value={values.route}
                 onChange={updateValue}
-                onBlur={() => recheck('route', values)}
+                onBlur={() => recheck('route', form)}
                 error={errors.route}
                 characterLimit={MAX_LENGTH.route}
                 required
@@ -227,7 +257,7 @@ export default function RegisterHikePage() {
                 rows={2}
                 value={values.passagePoints}
                 onChange={updateValue}
-                onBlur={() => recheck('passagePoints', values)}
+                onBlur={() => recheck('passagePoints', form)}
                 error={errors.passagePoints}
                 characterLimit={MAX_LENGTH.passagePoints}
               />
@@ -240,7 +270,7 @@ export default function RegisterHikePage() {
                 icon={CalendarDays}
                 value={values.departureAt}
                 onChange={updateValue}
-                onBlur={() => recheck('departureAt', values)}
+                onBlur={() => recheck('departureAt', form)}
                 error={errors.departureAt}
                 min={currentLocalDateTime()}
                 required
@@ -254,10 +284,17 @@ export default function RegisterHikePage() {
                 icon={Clock}
                 value={values.expectedReturnAt}
                 onChange={updateValue}
-                onBlur={() => recheck('expectedReturnAt', values)}
+                onBlur={() => recheck('expectedReturnAt', form)}
                 error={errors.expectedReturnAt}
                 min={values.departureAt || undefined}
                 required
+              />
+              <HikePartyFields
+                idPrefix="hike"
+                value={party}
+                onChange={changeParty}
+                errors={errors}
+                onBlurField={(name) => recheck(name, form)}
               />
               <Button
                 type="submit"
