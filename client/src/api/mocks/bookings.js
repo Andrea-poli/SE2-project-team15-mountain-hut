@@ -5,7 +5,7 @@
 // TODO: remove when MH-01 BE2 (POST/GET /api/bookings) is on dev, together with all mocks if the team drops mock mode.
 import { ApiError } from '../client.js';
 import { areRequirementsValid } from '../../utils/validation.js';
-import { allocateSeats } from '../../utils/booking.js';
+import { allocateSeats } from './utils/bookingAllocation.js';
 import { checkAvailability } from './availability.js';
 import { loadBookings, saveBookings, TABLES } from './bookingStore.js';
 import { listPublicSlots } from './publicSlots.js';

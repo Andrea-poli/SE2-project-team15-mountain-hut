@@ -15,7 +15,7 @@ export const routes = {
   changeBooking: '/my-bookings/:id/change', // MH-06 FE2
   staffSlots: '/staff/slots',
   staffSlot: '/staff/slots/:id',
-  staffChangeReservation: '/staff/bookings/:id/change',
+  staffChangeReservation: '/staff/slots/:slotId/bookings/:id/change',
   newSlot: '/staff/slots/new',
   changePassword: '/change-password', // MH-07: forced after a generated password, open to every logged-in user
   forgotPassword: '/forgot-password', // MH-07: ask for a reset link by email

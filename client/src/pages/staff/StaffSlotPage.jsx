@@ -1,5 +1,5 @@
 // MH-13 FE1: staff view of a slot, its table occupancy and confirmed reservations.
-import { ArrowLeft, TriangleAlert } from 'lucide-react';
+import { Armchair, ArrowLeft, Smartphone, TriangleAlert, Users, Utensils, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Alert from 'react-bootstrap/Alert';
 import Button from 'react-bootstrap/Button';
@@ -10,9 +10,11 @@ import { generatePath, Link, useLocation, useNavigate, useParams } from 'react-r
 import { getSlotBookings } from '../../api/staff.js';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
 import Loading from '../../components/Loading.jsx';
+import SlotOccupancy from '../../components/SlotOccupancy.jsx';
 import { routes } from '../../routes.js';
 import { peopleText } from '../../utils/booking.js';
 import { formatDateWithYear, formatTimeRange, startOfWeek, toLocalIsoDate } from '../../utils/format.js';
+import { formatPhone } from '../../utils/phone.js';
 import './StaffSlotPage.css';
 
 function weekViewUrl(isoDate) {
@@ -34,8 +36,6 @@ function TableCard({ table, bookings }) {
     const allocation = booking.tables.find((item) => item.slotTableId === table.id);
     return allocation ? [{ booking, allocation }] : [];
   });
-  const bookedSeats = seatedParties.reduce((total, { allocation }) => total + allocation.seats, 0);
-  const freeSeats = table.seats - bookedSeats;
 
   return (
     <Card className="h-100">
@@ -44,12 +44,7 @@ function TableCard({ table, bookings }) {
           <h3 className="h5 mb-0">{table.name}</h3>
           <span className="text-body-secondary">{seatCountText(table.seats)}</span>
         </div>
-        <progress
-          className="mh-slot-occupancy mb-3"
-          aria-label={`${table.name} occupancy`}
-          value={bookedSeats}
-          max={table.seats}
-        />
+        <div className="mb-3"><SlotOccupancy occupancy={table} /></div>
         {seatedParties.length > 0 ? (
           <ul className="list-unstyled d-grid gap-2 mb-3">
             {seatedParties.map(({ booking, allocation }) => (
@@ -62,40 +57,45 @@ function TableCard({ table, bookings }) {
         ) : (
           <p className="text-body-secondary mb-3">No parties seated</p>
         )}
-        <p className="mb-0 fw-semibold">
-          {seatedParties.length === 0 ? 'empty' : `${freeSeats} free`}
-        </p>
       </Card.Body>
     </Card>
   );
 }
 
+function ReservationField({ icon: Icon, label, children }) {
+  return (
+    <div>
+      <span className="mh-slot-reservation-label d-flex align-items-center gap-1">
+        <Icon aria-hidden="true" size={16} />
+        {label}
+      </span>
+      <div>{children}</div>
+    </div>
+  );
+}
+
 function ReservationCard({ booking, slot }) {
   const seats = booking.tables.map(({ tableName, seats: assignedSeats }) => `${tableName}: ${assignedSeats}`).join(', ');
+  const hikerName = nameOf(booking.hiker);
 
   return (
     <Card as="li">
       <Card.Body className="mh-slot-reservation-grid">
-        <div>
-          <span className="mh-slot-reservation-label">Hiker</span>
+        <ReservationField icon={UserRound} label="Hiker">
           <div className="fw-semibold d-flex flex-wrap align-items-center gap-2">
-            {nameOf(booking.hiker)}
+            {hikerName}
             {booking.hiker.temporary && (
               <span className="badge rounded-pill bg-secondary-subtle text-body">Temporary</span>
             )}
           </div>
-          <div className="small text-body-secondary">{booking.hiker.phone || 'Phone not provided'}</div>
-        </div>
-        <div>
-          <span className="mh-slot-reservation-label">People</span>
-          <span>{peopleText(booking.partySize)}</span>
-        </div>
-        <div>
-          <span className="mh-slot-reservation-label">Seats</span>
-          <span>{seats || 'Not assigned'}</span>
-        </div>
-        <div>
-          <span className="mh-slot-reservation-label">Party requirements</span>
+          <div className="small text-body-secondary d-flex align-items-center gap-1">
+            <Smartphone aria-hidden="true" size={16} />
+            {formatPhone(booking.hiker.phone) || 'Phone not provided'}
+          </div>
+        </ReservationField>
+        <ReservationField icon={Users} label="People">{peopleText(booking.partySize)}</ReservationField>
+        <ReservationField icon={Armchair} label="Seats">{seats || 'Not assigned'}</ReservationField>
+        <ReservationField icon={Utensils} label="Party requirements">
           {booking.requirements.length === 0 ? (
             <span>None</span>
           ) : (
@@ -113,17 +113,18 @@ function ReservationCard({ booking, slot }) {
               ))}
             </ul>
           )}
-        </div>
-        <div className="d-flex align-items-center">
-          <Button
-            as={Link}
-            to={generatePath(routes.staffChangeReservation, { id: booking.id })}
-            state={{ booking, slot }}
-            variant="outline-primary"
-          >
-            Change
-          </Button>
-        </div>
+        </ReservationField>
+        {!slot.past && (
+          <div className="d-flex align-items-center">
+            <Button
+              as={Link}
+              to={generatePath(routes.staffChangeReservation, { slotId: slot.id, id: booking.id })}
+              variant="outline-primary"
+            >
+              Change<span className="visually-hidden"> reservation of {hikerName}</span>
+            </Button>
+          </div>
+        )}
       </Card.Body>
     </Card>
   );
@@ -212,12 +213,6 @@ export default function StaffSlotPage() {
   const error = isLoading ? null : result.error;
   const slot = data?.slot;
   const bookings = (data?.bookings ?? []).filter((booking) => booking.status === 'confirmed');
-  const totalSeats = slot?.tables.reduce((total, table) => total + table.seats, 0) ?? 0;
-  const bookedSeats = bookings.reduce(
-    (total, booking) => total + booking.tables.reduce((sum, allocation) => sum + allocation.seats, 0),
-    0,
-  );
-  const freeSeats = totalSeats - bookedSeats;
   const backToWeek = slot ? weekViewUrl(slot.date) : `${routes.staffSlots}${location.search}`;
 
   let pageContent = null;
@@ -226,7 +221,8 @@ export default function StaffSlotPage() {
   else if (slot) {
     pageContent = (
       <>
-        <SlotHeader slot={slot} totalSeats={totalSeats} bookedSeats={bookedSeats} freeSeats={freeSeats} />
+        <SlotHeader slot={slot} totalSeats={slot.bookedSeats + slot.freeSeats}
+          bookedSeats={slot.bookedSeats} freeSeats={slot.freeSeats} />
         <TablesSection slot={slot} bookings={bookings} />
         <ReservationsSection bookings={bookings} slot={slot} />
       </>

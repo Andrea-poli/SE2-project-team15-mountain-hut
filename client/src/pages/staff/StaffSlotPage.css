@@ -1,8 +1,4 @@
 /* MH-13 FE1 – Staff slot detail. */
-.mh-slot-occupancy {
-  height: 0.75rem;
-}
-
 .mh-slot-reservation-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(4rem, 0.4fr) minmax(7rem, 0.8fr) minmax(10rem, 1.5fr) auto;

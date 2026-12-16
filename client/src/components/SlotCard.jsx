@@ -78,7 +78,7 @@ export default function SlotCard({ slot, isPastDay, expanded, onSelect, onViewTa
               size="sm"
               className="mh-slot-open-link w-100 d-flex align-items-center justify-content-center"
             >
-              Bookings details
+              Slot details
             </Button>
             {slot.menu && (
               <Button variant="outline-primary" size="sm" className="w-100" onClick={() => onViewMenu(slot)}>

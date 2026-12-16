@@ -3,7 +3,7 @@ import { ApiError } from '../client.js';
 import { currentUser } from './bookings.js';
 import { listSlots } from './slots.js';
 import { areRequirementsValid } from '../../utils/validation.js';
-import { allocateSeats, reallocateSeats } from '../../utils/booking.js';
+import { allocateSeats, reallocateSeats } from './utils/bookingAllocation.js';
 
 let demoSlotId;
 const changedBookings = new Map();

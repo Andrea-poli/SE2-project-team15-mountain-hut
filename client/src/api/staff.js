@@ -18,7 +18,7 @@ const hikeMocks = () =>
 /** Get a slot with its confirmed reservations and table occupancy (GET /api/staff/slots/{id}/bookings). */
 export async function getSlotBookings(id) {
   if (useMocks) return (await mocks()).getSlotBookings(Number(id));
-  return apiFetch(`/api/staff/slots/${id}/bookings`);
+  return apiFetch(`/api/staff/slots/${encodeURIComponent(id)}/bookings`);
 }
 
 /**
@@ -45,7 +45,7 @@ export async function createStaffBooking(body) {
 /**
  * Change a staff booking.
  * PATCH /api/staff/bookings/{id}: slotId, partySize and optional requirements.
- * Returns the updated StaffBooking.
+ * Returns the updated StaffSlotBooking.
  * Throws ApiError (400/401/403/404/409).
  */
 export async function changeStaffBooking(id, change) {

@@ -4,7 +4,7 @@
 // so the check, the time menu and a booking made in mock mode always agree.
 // TODO: remove when MH-04 BE1 is on dev, together with all mocks if the team drops mock mode.
 import { ApiError } from '../client.js';
-import { allocateSeats } from '../../utils/booking.js';
+import { allocateSeats } from './utils/bookingAllocation.js';
 import { loadBookings, TABLES } from './bookingStore.js';
 import { listPublicSlots } from './publicSlots.js';
 
