@@ -44,7 +44,11 @@ import {
 import { employee, hiker, warden } from '../../helpers/users.js';
 
 vi.mock('../../../src/api/auth.js', () => ({ me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() }));
-vi.mock('../../../src/api/staff.js', () => ({ getSlotBookings: vi.fn(), changeStaffBooking: vi.fn() }));
+vi.mock('../../../src/api/staff.js', () => ({ 
+  getSlotBookings: vi.fn(), 
+  changeStaffBooking: vi.fn(), 
+  listOverdueHikes: vi.fn().mockResolvedValue([]) 
+}));
 vi.mock('../../../src/api/slots.js', async (importOriginal) => ({ ...(await importOriginal()), listSlots: vi.fn() }));
 
 const TODAY = '2026-11-03';
