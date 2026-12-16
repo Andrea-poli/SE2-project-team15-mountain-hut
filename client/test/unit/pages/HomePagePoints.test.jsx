@@ -35,9 +35,13 @@ describe('HomePage texts', () => {
     renderPage(<HomePage />, { path: '/' });
     const items = within(region('Points of interest')).getAllByRole('listitem');
     expect(points.length).toBeGreaterThan(0);
-    expect(items.map((li) => li.textContent)).toEqual(
-      points.map((p) => `${p.name} – ${p.description} (${p.walkingTimeMin} min walk)`),
-    );
+    // H1: one card per point, with its name, description and walking-time badge (format tested in H1T).
+    expect(items).toHaveLength(points.length);
+    items.forEach((item, index) => {
+      expect(item).toHaveTextContent(points[index].name);
+      expect(item).toHaveTextContent(points[index].description);
+      expect(item).toHaveTextContent(/\d+ (h|min).* walk/);
+    });
   });
 
   it('says "coming soon" when there are no points of interest', () => {

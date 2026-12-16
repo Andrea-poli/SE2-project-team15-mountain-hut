@@ -16,6 +16,7 @@
     "lucide-react": "^1.64.0",
     "react": "^19.3.1",
     "react-bootstrap": "^2.10.10",
+    "react-bootstrap-icons": "^1.11.6",
     "react-dom": "^19.3.1",
     "react-phone-number-input": "^3.4.18",
     "react-router": "^8.5.0"

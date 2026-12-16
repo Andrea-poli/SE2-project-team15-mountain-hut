@@ -54,9 +54,8 @@ test.describe('Active hikes (staff)', () => {
       'Hannah Hiker',
       'Anna Bianchi',
     ]);
-    await expect(page.getByText(/Hikers on a hike now, earliest expected return first/)).toContainText(
-      `· ${expected.length} hikes`,
-    );
+    await expect(page.getByText(/Hikers on a hike now/)).toContainText(`· ${expected.length} hikes`);
+    await expect(page.getByText('Overdue hikes first, then by expected return.')).toBeVisible();
 
     // A3–A5: Luca is back late (09:00) and is shown like the others; what he did not give is said in words.
     const luca = cardOf(page, 'Luca Verdi');
