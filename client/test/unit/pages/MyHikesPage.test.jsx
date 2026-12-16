@@ -11,7 +11,7 @@
 //  H5  A load error → role=alert with the server message.
 //  H6  Coming from the form (state { hikeRegistered, hike }): role=status "Hike registered: <destination>, <times>",
 //      with the focus on it; the new hike says "Registered". Closing it moves the focus to the <h1>.
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authApi from '../../../src/api/auth.js';
@@ -21,13 +21,14 @@ import RequireRole from '../../../src/auth/RequireRole.jsx';
 import PageLayout from '../../../src/components/PageLayout.jsx';
 import MyHikesPage from '../../../src/pages/hiker/MyHikesPage.jsx';
 import { routes } from '../../../src/routes.js';
+import * as hikeParty from '../../../src/utils/hikeParty.js';
 import { CANCELLED, COMPLETED, hike, IN_PROGRESS, NOW } from '../../helpers/hikes.js';
 import { findNavLink } from '../../helpers/navbar.js';
 import { renderPage } from '../../helpers/renderPage.jsx';
 import { employee, hiker } from '../../helpers/users.js';
 
 vi.mock('../../../src/api/auth.js', () => ({ me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() }));
-vi.mock('../../../src/api/hikes.js', () => ({ registerHike: vi.fn(), listMyHikes: vi.fn() }));
+vi.mock('../../../src/api/hikes.js', () => ({ registerHike: vi.fn(), listMyHikes: vi.fn(), updateHikeParty: vi.fn() }));
 
 const PLANNED = hike();
 
@@ -185,5 +186,105 @@ describe('MyHikesPage', () => {
 
     expect(screen.getByText('Hike registered successfully.')).toBeInTheDocument();
     expect(screen.queryByText('Registered')).not.toBeInTheDocument();
+  });
+});
+
+// MH-23 FT1 – Edit party is available only until departure.
+describe('H7 Edit party', () => {
+  const size = () => screen.getByLabelText('Number of people, you included');
+  const save = () => screen.getByRole('button', { name: 'Save' });
+  const update = vi.mocked(hikesApi.updateHikeParty);
+
+  async function openParty(planned = PLANNED) {
+    vi.mocked(hikesApi.listMyHikes).mockResolvedValueOnce([planned, IN_PROGRESS, COMPLETED, CANCELLED]);
+    renderMyHikes();
+    const edit = await screen.findByRole('button', { name: 'Edit party' });
+    await userEvent.click(edit);
+    await screen.findByRole('dialog');
+    return edit;
+  }
+
+  it('prefills the known members, ignores surrounding spaces and removes the whole party', async () => {
+    update.mockResolvedValue(PLANNED);
+    await openParty(hike({
+      partySize: 4,
+      partyMembers: [
+        { firstName: 'Anna', lastName: 'Rossi', phone: '+393401234567' },
+        { firstName: 'Luca', lastName: 'Verdi', phone: null },
+      ],
+    }));
+    expect(size()).toHaveValue(4);
+    await userEvent.type(screen.getByLabelText('Member 1 First name'), ' ');
+    await userEvent.click(save());
+    expect(screen.getByText('Nothing to change')).toBeVisible();
+    expect(update).not.toHaveBeenCalled();
+
+    await userEvent.clear(size());
+    await userEvent.type(size(), '1');
+    expect(screen.getByText(/Too many members/)).toBeVisible();
+    await userEvent.click(save());
+    expect(size()).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove member 1' }));
+    expect(screen.getByLabelText('Member 1 First name')).toHaveValue('Luca');
+    expect(screen.getByLabelText('Member 1 First name')).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove member 1' }));
+    await userEvent.clear(size());
+    await userEvent.click(save());
+    expect(update).toHaveBeenCalledWith(PLANNED.id, { partySize: null, partyMembers: [] });
+    expect(await screen.findByText('Party updated: Lago Bianco')).toBeVisible();
+  });
+
+  it('closes on Escape and returns focus to the hike without saving', async () => {
+    const edit = await openParty();
+    await userEvent.type(size(), '0');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(edit).toHaveFocus());
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it.each([404, 409])('refreshes after a %i and closes back to the heading when the hike is gone', async (status) => {
+    await openParty();
+    vi.mocked(hikesApi.listMyHikes).mockResolvedValue([IN_PROGRESS]);
+    update.mockRejectedValue(new ApiError(status, 'Party no longer editable'));
+    await userEvent.type(size(), '2');
+    await userEvent.click(save());
+    expect(await screen.findByText('Party no longer editable')).toHaveFocus();
+    expect(save()).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+  });
+
+  it('ignores a second submit while saving and focuses a field error on recheck after a 400', async () => {
+    let refuse;
+    update.mockReturnValueOnce(new Promise((_, reject) => { refuse = reject; }));
+    await openParty();
+    await userEvent.type(size(), '2');
+    await userEvent.click(save());
+    const saving = screen.getByRole('button', { name: 'Saving…' });
+    expect(saving).toBeDisabled();
+    fireEvent.submit(saving.closest('form'));
+    expect(update).toHaveBeenCalledTimes(1);
+
+    // The party rules are deterministic. Simulate a new error only on the defensive check after the reply.
+    const check = vi.spyOn(hikeParty, 'validateParty').mockReturnValueOnce({ partySize: 'Invalid party size' });
+    try {
+      await act(async () => refuse(new ApiError(400, 'Invalid party')));
+      expect(size()).toHaveAccessibleDescription(/Invalid party size/);
+      expect(size()).toHaveFocus();
+      expect(save()).toBeEnabled();
+    } finally {
+      check.mockRestore();
+    }
+  });
+
+  it.each([400, 500])('keeps the number after a %i and allows another save', async (status) => {
+    update.mockRejectedValueOnce(new ApiError(status, 'Party refused')).mockResolvedValueOnce(hike({ partySize: 1 }));
+    await openParty();
+    await userEvent.type(size(), '1');
+    await userEvent.click(save());
+    expect(await screen.findByText('Party refused')).toBeVisible();
+    expect(size()).toHaveValue(1);
+    await userEvent.click(save());
+    expect(await screen.findByText('Only you')).toBeVisible();
   });
 });

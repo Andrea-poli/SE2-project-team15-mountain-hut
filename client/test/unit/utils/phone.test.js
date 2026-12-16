@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countryLabels, examplePhone, isPhone, pastedInternationalPhone } from '../../../src/utils/phone.js';
+import { countryLabels, examplePhone, formatPhone, isPhone, pastedInternationalPhone } from '../../../src/utils/phone.js';
 
 describe('isPhone', () => {
   it('accepts valid numbers in E.164 format', () => {
@@ -42,4 +42,8 @@ describe('countryLabels', () => {
     expect(countryLabels.IT).toBe('Italy +39');
     expect(countryLabels.CH).toBe('Switzerland +41');
   });
+});
+
+it('formatPhone keeps the saved text when it cannot parse the number', () => {
+  expect(formatPhone('unknown')).toBe('unknown');
 });
