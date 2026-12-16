@@ -106,7 +106,7 @@ function ReservationSummary({ booking }) {
         {booking.hiker.temporary && (
           <span className="badge rounded-pill bg-secondary-subtle text-body">Temporary</span>
         )}
-        {detail(Smartphone, formatPhone(booking.hiker.phone) || 'Phone not provided')}
+        {detail(Smartphone, booking.hiker.phone ? formatPhone(booking.hiker.phone) : 'Phone not provided')}
       </p>
       <p className="d-flex flex-wrap align-items-center gap-3 mb-0">
         {detail(CalendarDays, formatDateWithYear(booking.slot.date))}
