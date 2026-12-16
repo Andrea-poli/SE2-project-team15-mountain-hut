@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mountain Hut API
-  version: 0.4.2
+  version: 0.4.3
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -159,21 +159,22 @@ info:
       change is emailed to the hiker (PO issue #60), except temporary hikers,
       who have no email. No staff endpoint deletes a booking: only the warden
       does (MH-15, PO issue #60).
-      
-    Version 0.4.2 (MH-23 BE1) applies two new MH-23 clarifications of the
-    PO: each known party member has a first name and a last name (required)
-    and an optional mobile number; the party can be given and changed until
-    the hike starts (`PUT /api/hikes/{id}/party`, 409 once it has started).
-    Version 0.4.1 (MH-24, PO issue #69) adds the "hiker returned" email to
-    the wardens and popup of the staff pages, when a hiker the warden was
-    alerted about is back. No endpoint changes.
 
-    Version 0.4.1 (Sprint 4, MH-13, PO issue #60 of 11 Dec) removes the
+    Version 0.4.3 (Sprint 4, MH-13, PO issue #60 of 11 Dec) removes the
     seating plan of a slot (`PUT /api/staff/slots/{id}/seating` and the
     `Seating` schema, planned as MH-13 BE3 / FE3): the system does not let
     the staff move people or parties across the tables; when people are
     added or removed, the allocation algorithm seats the booking again, as
     `PATCH /api/staff/bookings/{id}` already does.
+
+    Version 0.4.2 (MH-23 BE1) applies two new MH-23 clarifications of the
+    PO: each known party member has a first name and a last name (required)
+    and an optional mobile number; the party can be given and changed until
+    the hike starts (`PUT /api/hikes/{id}/party`, 409 once it has started).
+
+    Version 0.4.1 (MH-24, PO issue #69) adds the "hiker returned" email to
+    the wardens and popup of the staff pages, when a hiker the warden was
+    alerted about is back. No endpoint changes.
 
     Version 0.4.0 (Sprint 4, U1) adds MH-12 (occupancy in every `Slot` and
     `SlotTable`), MH-13 (the reservations of a slot, the staff change of a
