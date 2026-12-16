@@ -9,6 +9,7 @@ import {
   MapPin,
   Mountain,
   TriangleAlert,
+  UserRoundPen,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Alert from 'react-bootstrap/Alert';
@@ -16,11 +17,14 @@ import Button from 'react-bootstrap/Button';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { listMyHikes } from '../../api/hikes.js';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
+import HikePartyLines from '../../components/HikePartyLines.jsx';
 import Loading from '../../components/Loading.jsx';
 import RefreshControl from '../../components/RefreshControl.jsx';
 import { routes } from '../../routes.js';
+import { currentLocalDateTime } from '../../utils/dates.js';
 import { formatDateTime } from '../../utils/format.js';
 import CompleteHikeDialog from './CompleteHikeDialog.jsx';
+import EditPartyDialog from './EditPartyDialog.jsx';
 
 // "Tue 1 Dec 2026, 07:00 – 16:00" on one day; "Thu 3 Dec 2026, 08:30 → Fri 4 Dec 2026, 15:00" across days.
 function scheduleText(hike) {
@@ -30,6 +34,11 @@ function scheduleText(hike) {
   return departureDate === returnDate
     ? `${departure} – ${returnTime}`
     : `${departure} → ${formatDateTime(hike.expectedReturnAt)}`;
+}
+
+/** MH-23: the party can be given or changed until the hike starts, never once it is completed or cancelled. */
+function canEditParty(hike) {
+  return hike.state === 'planned' && hike.departureAt > currentLocalDateTime();
 }
 
 /** Why the dialog did not open: the hike read again is no longer in the state shown on its card. */
@@ -44,7 +53,8 @@ function changedText(hike) {
 
 // MH-22: `onComplete` opens the complete dialog; `completeRef` lets the page give the focus back to the button.
 // `checking`: the list is read again before the dialog opens, so the button waits.
-function HikeCard({ hike, registered, checking, onComplete, completeRef }) {
+// MH-23: `onEditParty` opens the party dialog of a planned hike; `editPartyRef` as `completeRef`.
+function HikeCard({ hike, registered, checking, onComplete, completeRef, onEditParty, editPartyRef }) {
   const headingId = `hike-${hike.id}-destination`;
   const inProgress = hike.state === 'inProgress';
   let label = inProgress ? "I'm back safely" : 'Mark as completed';
@@ -83,21 +93,37 @@ function HikeCard({ hike, registered, checking, onComplete, completeRef }) {
               <CalendarDays aria-hidden="true" size={18} className="flex-shrink-0 mt-1" />
               <span>{scheduleText(hike)}</span>
             </div>
+            <HikePartyLines hike={hike} />
           </div>
         </div>
         {hike.state !== 'completed' && (
           // aria-describedby: screen readers hear which hike each button is for.
-          <Button
-            ref={completeRef}
-            variant={inProgress ? 'primary' : 'outline-secondary'}
-            className="d-inline-flex align-items-center gap-2"
-            aria-describedby={headingId}
-            disabled={checking}
-            onClick={() => onComplete(hike)}
-          >
-            <CircleCheck aria-hidden="true" size={18} />
-            {label}
-          </Button>
+          <div className="d-flex flex-wrap gap-2">
+            {canEditParty(hike) && (
+              <Button
+                ref={editPartyRef}
+                variant="outline-primary"
+                className="d-inline-flex align-items-center gap-2"
+                aria-describedby={headingId}
+                disabled={checking}
+                onClick={() => onEditParty(hike)}
+              >
+                <UserRoundPen aria-hidden="true" size={18} />
+                Edit party
+              </Button>
+            )}
+            <Button
+              ref={completeRef}
+              variant={inProgress ? 'primary' : 'outline-secondary'}
+              className="d-inline-flex align-items-center gap-2"
+              aria-describedby={headingId}
+              disabled={checking}
+              onClick={() => onComplete(hike)}
+            >
+              <CircleCheck aria-hidden="true" size={18} />
+              {label}
+            </Button>
+          </div>
         )}
       </div>
     </li>
@@ -124,6 +150,9 @@ export default function MyHikesPage() {
   const [completeTarget, setCompleteTarget] = useState(null);
   const [completeNotice, setCompleteNotice] = useState(null);
   const completeButtonRefs = useRef(new Map());
+  // MH-23: the hike whose party dialog is open; its message goes in `completeNotice` too (one message at a time).
+  const [partyTarget, setPartyTarget] = useState(null);
+  const editPartyButtonRefs = useRef(new Map());
   const noticeRef = useRef(null);
   // The list can be read again ("Refresh", or before a dialog opens): when it was last read, and what is going on.
   const [updatedAt, setUpdatedAt] = useState(null);
@@ -241,6 +270,24 @@ export default function MyHikesPage() {
     setTimeout(() => (button?.isConnected ? button.focus() : headingRef.current?.focus()));
   }
 
+  /** Closes the party dialog: the focus goes back to "Edit party" (or to the heading once the button is gone). */
+  function closePartyDialog() {
+    const button = editPartyButtonRefs.current.get(partyTarget.id);
+    setPartyTarget(null);
+    setTimeout(() => (button?.isConnected ? button.focus() : headingRef.current?.focus()));
+  }
+
+  /** The hike returned by the server replaces the old one on its card; the message gets the focus. */
+  function partyWasSaved(saved) {
+    setPartyTarget(null);
+    setResult((current) => ({
+      ...current,
+      hikes: current.hikes.map((hike) => (hike.id === saved.id ? saved : hike)),
+    }));
+    setHikeRegistered(false);
+    setCompleteNotice({ variant: 'success', text: `Party updated: ${saved.destination}` });
+  }
+
   /** The hike returned by the server replaces the old one, so it moves to Completed; one message at a time. */
   function hikeWasCompleted(completed) {
     setCompleteTarget(null);
@@ -292,6 +339,11 @@ export default function MyHikesPage() {
               completeRef={(node) => {
                 if (node) completeButtonRefs.current.set(hike.id, node);
                 else completeButtonRefs.current.delete(hike.id);
+              }}
+              onEditParty={setPartyTarget}
+              editPartyRef={(node) => {
+                if (node) editPartyButtonRefs.current.set(hike.id, node);
+                else editPartyButtonRefs.current.delete(hike.id);
               }}
             />
           ))}
@@ -383,6 +435,16 @@ export default function MyHikesPage() {
           onHide={keepHike}
           onCompleted={hikeWasCompleted}
           onStale={hikeWasStale}
+        />
+      )}
+      {partyTarget && (
+        <EditPartyDialog
+          hike={partyTarget}
+          schedule={scheduleText(partyTarget)}
+          onHide={closePartyDialog}
+          onSaved={partyWasSaved}
+          // The message stays in the dialog; the list read again no longer offers "Edit party" for this hike.
+          onStale={() => void readAgain()}
         />
       )}
     </>

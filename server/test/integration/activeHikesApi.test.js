@@ -113,10 +113,13 @@ describe('GET /api/staff/hikes/active – 200', () => {
         passagePoints: 'Lago Chiaretto, Colle del Viso',
         departureAt: '2026-11-02T08:00',
         expectedReturnAt: '2026-11-02T16:00',
+        partySize: null,
+        partyMembers: [],
         state: 'inProgress',
         cancelled: false,
         completedAt: null,
         createdAt: '2026-11-01T18:05:12.000Z',
+        overdue: null,
         hiker: {
           id: luca.id,
           firstName: 'Luca',

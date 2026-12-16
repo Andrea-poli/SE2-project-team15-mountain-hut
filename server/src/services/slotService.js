@@ -85,6 +85,10 @@ export async function slotAnswer(slot) {
   return answer;
 }
 
+/**
+ * Checks a new slot, its optional menu included (issue #123: same rules as setSlotMenu, MH-10).
+ * @returns {string | null} the menu as it is stored: trimmed, null when missing, null or blank
+ */
 function validateNewSlot(slot) {
   if (!slot || typeof slot !== 'object') throw new BadRequest(MESSAGES.invalidSlot);
   const { date, startTime, endTime, tables } = slot;
@@ -108,6 +112,7 @@ function validateNewSlot(slot) {
     if (names.has(name)) throw new BadRequest(MESSAGES.duplicateTableNames);
     names.add(name);
   }
+  return slot.menu === undefined ? null : normalizeMenu(slot.menu);
 }
 
 /** True when two slots of the same day overlap. Adjacent turns (one ends when the other starts) do not. */
@@ -118,9 +123,10 @@ function overlap(a, b) {
 /**
  * Creates a slot and its tables atomically. Adjacent turns are allowed; an
  * overlap exists only when each slot starts before the other one ends.
+ * The menu is optional (issue #123): missing, null or blank text = no menu.
  */
 export async function createSlot(slot) {
-  validateNewSlot(slot);
+  const menu = validateNewSlot(slot);
   const db = await getDb();
 
   return withTransaction(db, async (transactionDb) => {
@@ -132,6 +138,7 @@ export async function createSlot(slot) {
       startTime: slot.startTime,
       endTime: slot.endTime,
       label: slot.label.trim(),
+      menu,
       tables: slot.tables.map(({ name, seats }) => ({ name: name.trim(), seats })),
     });
   });
@@ -217,10 +224,10 @@ const PREVIOUS_MENU_QUERY_MAX_LENGTH = 100;
 const PREVIOUS_MENU_LIMIT = 20;
 
 /**
- * Replaces or clears the menu of one slot. Menu length is checked after trimming;
- * null and blank text are stored as null.
+ * The menu as it is stored: trimmed, and null for null or blank text. Its length is checked after trimming.
+ * Used when a menu is set (MH-10) and when a slot is created with its menu (issue #123).
  */
-export async function setSlotMenu(slotId, menu) {
+function normalizeMenu(menu) {
   if (menu !== null && typeof menu !== 'string') throw new BadRequest(MESSAGES.invalidMenu);
 
   const trimmed = menu === null ? null : menu.trim();
@@ -228,6 +235,15 @@ export async function setSlotMenu(slotId, menu) {
   if (normalized !== null && normalized.length > MENU_MAX_LENGTH) {
     throw new BadRequest(MESSAGES.menuTooLong);
   }
+  return normalized;
+}
+
+/**
+ * Replaces or clears the menu of one slot. Menu length is checked after trimming;
+ * null and blank text are stored as null.
+ */
+export async function setSlotMenu(slotId, menu) {
+  const normalized = normalizeMenu(menu);
 
   const db = await getDb();
   return withTransaction(db, async (transactionDb) => {

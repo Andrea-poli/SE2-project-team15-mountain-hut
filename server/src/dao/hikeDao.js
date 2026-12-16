@@ -9,7 +9,7 @@
 //     createdAt }
 // partySize is null when the hiker did not give it (MH-23). findActive adds the hiker
 // ({ id, firstName, lastName, email, phone, notes, emergencyContact }) and lastEmailedLevel (MH-24).
-// Party members: { firstName, lastName, phone }, each null when not given (findPartyMembers).
+// Party members: { firstName, lastName, phone }, each null when not given (findPartyMembers, findPartyMembersOf).
 
 const HIKE_COLUMNS = `h.id, h.hiker_id, h.destination, h.route, h.passage_points, h.departure_at,
   h.expected_return_at, h.party_size, h.completed_at, h.created_at`;
@@ -86,6 +86,38 @@ export async function findPartyMembers(db, hikeId) {
 }
 
 /**
+ * The party members of several hikes at once (lists of hikes), as findPartyMembers.
+ * @param {number[]} hikeIds  may be empty
+ * @returns {Promise<Map<number, { firstName: string | null, lastName: string | null, phone: string | null }[]>>}
+ *   hike id → its members; a hike without members is not in the map
+ */
+export async function findPartyMembersOf(db, hikeIds) {
+  const members = new Map();
+  if (hikeIds.length === 0) return members;
+  const rows = await db.all(
+    `SELECT hike_id, first_name, last_name, phone FROM hike_party_members
+     WHERE hike_id IN (${hikeIds.map(() => '?').join(', ')})
+     ORDER BY hike_id, id`,
+    hikeIds,
+  );
+  for (const row of rows) {
+    if (!members.has(row.hike_id)) members.set(row.hike_id, []);
+    members.get(row.hike_id).push({ firstName: row.first_name, lastName: row.last_name, phone: row.phone });
+  }
+  return members;
+}
+
+/**
+ * Replaces the party of a hike (MH-23): sets partySize (null = none), removes the members saved before and saves
+ * `members` (savePartyMembers). Call it inside a transaction, so the old party stays if a member is refused.
+ */
+export async function replaceParty(db, hikeId, partySize, members) {
+  await db.run('UPDATE hikes SET party_size = ? WHERE id = ?', [partySize, hikeId]);
+  await db.run('DELETE FROM hike_party_members WHERE hike_id = ?', [hikeId]);
+  await savePartyMembers(db, hikeId, members);
+}
+
+/**
  * Every hike of one hiker, for "My hikes" (MH-20): first the ones not completed (soonest departure first),
  * then the completed ones (most recent departure first).
  */
@@ -157,4 +189,11 @@ export async function recordOverdueAlert(db, hikeId, level, recordedAt) {
     [hikeId, level, recordedAt],
   );
   return changes > 0;
+}
+
+/**
+ * True when at least one overdue level of the hike was recorded (MH-24), i.e. the warden has been alerted about it.
+ */
+export async function hasOverdueAlerts(db, hikeId) {
+  return Boolean(await db.get('SELECT 1 FROM overdue_alerts WHERE hike_id = ?', [hikeId]));
 }

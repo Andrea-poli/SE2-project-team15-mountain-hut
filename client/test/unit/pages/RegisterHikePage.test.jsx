@@ -17,6 +17,8 @@
 //      that field; a 409 (the hike overlaps another of the hiker's hikes, PO issue #62) goes on Departure with the
 //      server message; any other refusal → role=alert with the server message.
 //  R6  With something typed, reloading or closing the tab asks first (the browser's own prompt).
+//  R7  Party (MH-23): lowering the number of people below the members already added shows "Too many members" on
+//      the number at once, without submit, and keeps every member; raising the number or removing a member clears it.
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -417,5 +419,130 @@ describe('R6 unsaved changes', () => {
 
     await userEvent.type(field.destination(), 'L');
     expect(leaveAsks()).toBe(true);
+  });
+});
+
+describe('R7 party: too many members for the number of people', () => {
+  const partySize = () => screen.getByLabelText('Number of people, you included');
+  const memberFirstNames = () => screen.queryAllByLabelText(/^Member \d First name$/);
+  const TOO_MANY = 'Too many members: with 2 people you can add at most 1';
+
+  /** Number 3 and two members added, then the number lowered to 2. */
+  async function lowerBelowMembers() {
+    await renderRegister();
+    await userEvent.type(partySize(), '3');
+    await userEvent.click(screen.getByRole('button', { name: 'Add member' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add member' }));
+    await userEvent.clear(partySize());
+    await userEvent.type(partySize(), '2');
+  }
+
+  it('shows the error on the number as soon as it is lowered, without submit, and keeps both members', async () => {
+    await lowerBelowMembers();
+
+    expect(partySize()).toHaveAttribute('aria-invalid', 'true');
+    expect(errorOf(partySize())).toHaveTextContent(TOO_MANY);
+    expect(memberFirstNames()).toHaveLength(2);
+    expect(hikesApi.registerHike).not.toHaveBeenCalled();
+  });
+
+  it('clears the error when the number is raised again', async () => {
+    await lowerBelowMembers();
+
+    await userEvent.clear(partySize());
+    await userEvent.type(partySize(), '3');
+
+    expect(partySize()).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText(TOO_MANY)).not.toBeInTheDocument();
+    expect(memberFirstNames()).toHaveLength(2);
+  });
+
+  it('clears the error when a member is removed instead', async () => {
+    await lowerBelowMembers();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove member 2' }));
+
+    expect(partySize()).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText(TOO_MANY)).not.toBeInTheDocument();
+    expect(memberFirstNames()).toHaveLength(1);
+  });
+});
+
+// MH-23 FT1 – the hiker counts towards the total. Only known companions need a row.
+describe('R8 registering a party', () => {
+  const size = () => screen.getByLabelText('Number of people, you included');
+  const add = () => screen.queryByRole('button', { name: 'Add member' });
+  const member = (number, label) => screen.getByLabelText(`Member ${number} ${label}`);
+
+  beforeEach(async () => {
+    vi.mocked(hikesApi.registerHike).mockResolvedValue(hike());
+    await renderRegister();
+    await fillValidHike();
+  });
+
+  it('rejects zero and fractions, accepts the hiker alone without sending a members list', async () => {
+    for (const value of ['0', '1.5']) {
+      await userEvent.type(size(), value);
+      await userEvent.click(submitButton());
+      expect(size()).toHaveFocus();
+      expect(errorOf(size())).toHaveTextContent('Number of people must be a whole number of at least 1');
+      expect(hikesApi.registerHike).not.toHaveBeenCalled();
+      await userEvent.clear(size());
+    }
+    await userEvent.type(size(), '1');
+    expect(add()).toBeNull();
+    await userEvent.click(submitButton());
+    const [body] = vi.mocked(hikesApi.registerHike).mock.lastCall;
+    expect(body.partySize).toBe(1);
+    expect(body).not.toHaveProperty('partyMembers');
+  });
+
+  it('keeps the row when the number is cleared, then returns focus to the number on removal', async () => {
+    await userEvent.type(size(), '2');
+    await userEvent.click(add());
+    expect(add()).toBeNull();
+    await userEvent.clear(size());
+    await userEvent.click(submitButton());
+    expect(errorOf(size())).toHaveTextContent('Enter the number of people to add party members');
+    await userEvent.type(size(), '1');
+    expect(errorOf(size())).toHaveTextContent('Too many members: with 1 person you can add at most 0');
+    await userEvent.click(screen.getByRole('button', { name: 'Remove member 1' }));
+    expect(size()).toHaveFocus();
+    expect(hikesApi.registerHike).not.toHaveBeenCalled();
+  });
+
+  it('checks both names and the mobile, then sends only known members in order', async () => {
+    await userEvent.type(size(), '4');
+    await userEvent.click(add());
+    const first = member(1, 'First name');
+    const last = member(1, 'Last name');
+    const phone = member(1, 'Mobile (optional)');
+    expect(first).toHaveFocus();
+    await userEvent.type(first, '  ');
+    fireEvent.change(last, { target: { value: 'a'.repeat(101) } });
+    await userEvent.type(phone, '12');
+    await userEvent.click(submitButton());
+    expect(first).toHaveFocus();
+    expect(errorOf(first)).toHaveTextContent('First name is required');
+    expect(errorOf(last)).toHaveTextContent('Last name must be 100 characters or fewer');
+    expect(phone).toHaveAccessibleDescription(/Enter a valid mobile number/);
+    expect(hikesApi.registerHike).not.toHaveBeenCalled();
+
+    fireEvent.change(first, { target: { value: ' Anna ' } });
+    await userEvent.click(last);
+    fireEvent.change(last, { target: { value: ' Rossi ' } });
+    fireEvent.change(phone, { target: { value: '3401234567' } });
+    await userEvent.tab();
+    await userEvent.click(add());
+    fireEvent.change(member(2, 'First name'), { target: { value: 'Luca' } });
+    fireEvent.change(member(2, 'Last name'), { target: { value: 'Verdi' } });
+    await userEvent.click(submitButton());
+    expect(hikesApi.registerHike).toHaveBeenCalledWith(expect.objectContaining({
+      partySize: 4,
+      partyMembers: [
+        { firstName: 'Anna', lastName: 'Rossi', phone: '+393401234567' },
+        { firstName: 'Luca', lastName: 'Verdi' },
+      ],
+    }));
   });
 });

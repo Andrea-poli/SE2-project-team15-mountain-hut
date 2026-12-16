@@ -121,7 +121,11 @@ describe('C1: which hikes can be completed', () => {
       "I'm back safely",
     ]);
     expect(within(await cardOf('Rifugio Vallanta')).getByRole('button')).toHaveTextContent("I'm back safely");
-    expect(within(await cardOf('Lago Bianco')).getByRole('button')).toHaveTextContent('Mark as completed');
+    // A planned hike also has "Edit party" (MH-23).
+    expect(within(await cardOf('Lago Bianco')).getAllByRole('button').map((b) => b.textContent.trim())).toEqual([
+      'Edit party',
+      'Mark as completed',
+    ]);
     expect(within(await cardOf('Alpe Fontana')).queryByRole('button')).not.toBeInTheDocument();
     expect(within(await cardOf('Belvedere delle Marmotte')).queryByRole('button')).not.toBeInTheDocument();
   });

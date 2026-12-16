@@ -13,6 +13,8 @@ import {
   overlaps,
   registerHike,
   toHike,
+  updateParty,
+  validateParty,
   validateNewHike,
 } from '../../../src/services/hikeService.js';
 import * as userDao from '../../../src/dao/userDao.js';
@@ -29,6 +31,7 @@ const HIKE = {
   departureAt: '2026-11-03T08:30',
   expectedReturnAt: '2026-11-03T16:00',
 };
+const NO_PARTY = { partySize: null, partyMembers: [] }; // no party given (MH-23)
 
 /** validateNewHike on HIKE with some fields changed, at NOW. */
 const validate = (fields = {}) => validateNewHike({ ...HIKE, ...fields }, NOW);
@@ -36,16 +39,17 @@ const refused = (fields, message) =>
   expect(() => validate(fields)).toThrow(expect.objectContaining({ status: 400, message }));
 
 describe('validateNewHike', () => {
-  it('returns the five fields, trimmed', () => {
+  it('returns the five fields, trimmed, and no party', () => {
     expect(validate({ destination: ' Viso Mozzo ', route: ' via the lake\n' })).toEqual({
       ...HIKE,
+      ...NO_PARTY,
       destination: 'Viso Mozzo',
       route: 'via the lake',
     });
   });
 
   it('keeps only the fields of a new hike (an id or a hikerId in the body is ignored)', () => {
-    expect(validate({ id: 99, hikerId: 7, state: 'completed' })).toEqual(HIKE);
+    expect(validate({ id: 99, hikerId: 7, state: 'completed' })).toEqual({ ...HIKE, ...NO_PARTY });
   });
 
   it('turns missing, null, empty or blank passage points into null', () => {
@@ -97,6 +101,125 @@ describe('validateNewHike', () => {
     for (const body of [undefined, null, 'Viso Mozzo', 42]) {
       expect(() => validateNewHike(body, NOW), String(body)).toThrow('destination is required');
     }
+  });
+});
+
+describe('validateParty', () => {
+  it('defaults an omitted party to no party', () => {
+    expect(validateParty({})).toEqual(NO_PARTY);
+  });
+
+  it('accepts a party size without known members', () => {
+    expect(validateParty({ partySize: 1 })).toEqual({ partySize: 1, partyMembers: [] });
+  });
+
+  it('has no upper limit on party size', () => {
+    expect(validateParty({ partySize: 1_000_000 })).toEqual({ partySize: 1_000_000, partyMembers: [] });
+  });
+
+  it('accepts exactly partySize minus one known members', () => {
+    const partyMembers = [
+      { firstName: 'Anna', lastName: 'Bianchi' },
+      { firstName: 'Luca', lastName: 'Verdi' },
+    ];
+
+    expect(validateParty({ partySize: 3, partyMembers })).toEqual({
+      partySize: 3,
+      partyMembers: partyMembers.map((member) => ({ ...member, phone: null })),
+    });
+  });
+
+  it('trims names without changing their case and normalises the optional phone number', () => {
+    expect(validateParty({
+      partySize: 2,
+      partyMembers: [{ firstName: '  aNNa ', lastName: ' BIANCHI  ', phone: ' +39 347 222 1111 ' }],
+    })).toEqual({
+      partySize: 2,
+      partyMembers: [{ firstName: 'aNNa', lastName: 'BIANCHI', phone: '+393472221111' }],
+    });
+  });
+
+  it.each([
+    ['zero', 0],
+    ['negative', -1],
+    ['fractional', 1.5],
+    ['text', '2'],
+  ])('refuses a %s party size with the contract error', (_case, partySize) => {
+    expect(() => validateParty({ partySize })).toThrow(expect.objectContaining({
+      status: 400,
+      message: MESSAGES.badPartySize,
+    }));
+  });
+
+  it('refuses a non-list of party members with the contract error', () => {
+    expect(() => validateParty({ partySize: 2, partyMembers: {} })).toThrow(expect.objectContaining({
+      status: 400,
+      message: MESSAGES.badMembers,
+    }));
+  });
+
+  it('refuses members when the party size is absent', () => {
+    expect(() => validateParty({ partyMembers: [{ firstName: 'Anna', lastName: 'Bianchi' }] }))
+      .toThrow(expect.objectContaining({ status: 400, message: MESSAGES.membersWithoutSize }));
+  });
+
+  it('refuses more than partySize minus one known members', () => {
+    const member = { firstName: 'Anna', lastName: 'Bianchi' };
+
+    expect(() => validateParty({ partySize: 2, partyMembers: [member, member] }))
+      .toThrow(expect.objectContaining({ status: 400, message: MESSAGES.tooManyMembers }));
+  });
+
+  it.each([
+    ['missing first name', { lastName: 'Bianchi' }],
+    ['empty first name', { firstName: '  ', lastName: 'Bianchi' }],
+    ['missing last name', { firstName: 'Anna' }],
+    ['empty last name', { firstName: 'Anna', lastName: '' }],
+  ])('refuses a member with a %s', (_case, member) => {
+    expect(() => validateParty({ partySize: 2, partyMembers: [member] }))
+      .toThrow(expect.objectContaining({ status: 400, message: MESSAGES.memberWithoutName }));
+  });
+
+  it('refuses a party member that is not an object', () => {
+    expect(() => validateParty({ partySize: 2, partyMembers: [null] }))
+      .toThrow(expect.objectContaining({ status: 400, message: MESSAGES.memberWithoutName }));
+  });
+
+  it.each([
+    ['first name', { firstName: 'f'.repeat(101), lastName: 'Bianchi' }],
+    ['last name', { firstName: 'Anna', lastName: 'l'.repeat(101) }],
+  ])('refuses a party member %s over 100 characters', (_case, member) => {
+    expect(() => validateParty({ partySize: 2, partyMembers: [member] }))
+      .toThrow(expect.objectContaining({ status: 400, message: MESSAGES.longMemberName }));
+  });
+
+  it('accepts 100 characters in each required name', () => {
+    const member = { firstName: 'f'.repeat(100), lastName: 'l'.repeat(100) };
+
+    expect(validateParty({ partySize: 2, partyMembers: [member] })).toEqual({
+      partySize: 2,
+      partyMembers: [{ ...member, phone: null }],
+    });
+  });
+
+  it.each([undefined, null, '', '   '])('treats an omitted or empty phone as not given (%s)', (phone) => {
+    const member = { firstName: 'Anna', lastName: 'Bianchi', phone };
+
+    expect(validateParty({ partySize: 2, partyMembers: [member] }).partyMembers[0].phone).toBeNull();
+  });
+
+  it('refuses an invalid optional phone number with the contract error', () => {
+    expect(() => validateParty({
+      partySize: 2,
+      partyMembers: [{ firstName: 'Anna', lastName: 'Bianchi', phone: 'not a phone' }],
+    })).toThrow(expect.objectContaining({ status: 400, message: 'Mobile number is not valid' }));
+  });
+
+  it('refuses a non-text optional phone number with the contract error', () => {
+    expect(() => validateParty({
+      partySize: 2,
+      partyMembers: [{ firstName: 'Anna', lastName: 'Bianchi', phone: 123 }],
+    })).toThrow(expect.objectContaining({ status: 400, message: 'Mobile number is not valid' }));
   });
 });
 
@@ -161,11 +284,12 @@ describe('isCancelled', () => {
 
 describe('toHike', () => {
   it('gives the Hike of the contract: the state added, hikerId left out', () => {
-    const saved = { id: 3, hikerId: 8, ...HIKE, completedAt: null, createdAt: '2026-11-02T09:00:00.000Z' };
+    const saved = { id: 3, hikerId: 8, ...HIKE, ...NO_PARTY, completedAt: null, createdAt: '2026-11-02T09:00:00.000Z' };
 
     expect(toHike(saved, NOW)).toEqual({
       id: 3,
       ...HIKE,
+      ...NO_PARTY,
       state: 'planned',
       cancelled: false,
       completedAt: null,
@@ -210,6 +334,7 @@ describe('registerHike and listMyHikes', () => {
     expect(created).toEqual({
       id: expect.any(Number),
       ...HIKE,
+      ...NO_PARTY,
       state: 'planned',
       cancelled: false,
       completedAt: null,
@@ -246,5 +371,14 @@ describe('registerHike and listMyHikes', () => {
     await hikeDao.complete(await getDb(), first.id, '2026-11-02T09:00:00.000Z'); // cancelled
 
     await expect(registerHike(hiker, HIKE)).resolves.toMatchObject({ state: 'planned' });
+  });
+
+  it('refuses with 409 a new party for a cancelled hike, and keeps the old one', async () => {
+    const hike = await registerHike(hiker, { ...HIKE, partySize: 2 });
+    await hikeDao.complete(await getDb(), hike.id, '2026-11-02T09:00:00.000Z'); // cancelled
+
+    await expect(updateParty(hiker, hike.id, NO_PARTY))
+      .rejects.toMatchObject({ status: 409, message: MESSAGES.alreadyCompleted });
+    expect((await hikeDao.findById(await getDb(), hike.id)).partySize).toBe(2);
   });
 });
