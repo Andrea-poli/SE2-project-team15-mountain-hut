@@ -1,0 +1,24 @@
+/* H1: footer of every page (SiteFooter), a dark band across the whole width: white on dark green, above 12:1. */
+.mh-site-footer {
+  background-color: color-mix(in srgb, var(--mh-primary), black 45%);
+  color: #fff;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere; /* long email and site names wrap on a phone */
+}
+
+.mh-site-footer-logo {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.mh-site-footer-icon {
+  flex-shrink: 0;
+  margin-top: 0.15rem; /* next to the first line when the text wraps */
+}
+
+.mh-site-footer-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
