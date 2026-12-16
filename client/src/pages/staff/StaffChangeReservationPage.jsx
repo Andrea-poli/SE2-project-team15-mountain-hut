@@ -274,7 +274,10 @@ function ChangeReservationForm({ booking, originalSlot }) {
       />
 
       <section className="mb-4" aria-labelledby="current-seating-heading">
-        <h2 id="current-seating-heading" className="h5">Current tables</h2>
+        <h2 id="current-seating-heading" className="h5 d-flex align-items-center gap-2">
+          <Armchair aria-hidden="true" size={20} />
+          Current tables
+        </h2>
         <p className="mb-2">{currentTables || 'No tables assigned'}</p>
         <p className="small text-body-secondary mb-0">
           Seats are reassigned when you save

@@ -90,7 +90,7 @@ function ReservationCard({ booking, slot }) {
           </div>
           <div className="small text-body-secondary d-flex align-items-center gap-1">
             <Smartphone aria-hidden="true" size={16} />
-            {formatPhone(booking.hiker.phone) || 'Phone not provided'}
+            {booking.hiker.phone ? formatPhone(booking.hiker.phone) : 'Phone not provided'}
           </div>
         </ReservationField>
         <ReservationField icon={Users} label="People">{peopleText(booking.partySize)}</ReservationField>
