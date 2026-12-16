@@ -57,7 +57,10 @@ function localDateTime(minutes) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/** An in-progress hike: departed `departedMinutesAgo` ago, back `returnInMinutes` from now (negative = late). */
+/**
+ * An in-progress hike: departed `departedMinutesAgo` ago, back `returnInMinutes` from now (negative = late).
+ * No party given unless `details` has one (partySize and partyMembers are always there, as in the contract).
+ */
 function hike(id, departedMinutesAgo, returnInMinutes, details, hiker) {
   return {
     id,
@@ -89,7 +92,7 @@ function activeHikes() {
         partySize: 4,
         partyMembers: [
           { firstName: 'Laura', lastName: 'Rossi', phone: '+393471112223' },
-          { firstName: 'Paolo', lastName: null, phone: null },
+          { firstName: 'Paolo', lastName: 'Bianco', phone: null },
         ],
       },
       {
@@ -102,12 +105,12 @@ function activeHikes() {
         emergencyContact: 'Laura Rossi, +39 347 1112223',
       },
     ),
-    // Still out 1 hour after the expected return: late, not overdue yet.
+    // Still out 1 hour after the expected return: late, not overdue yet. Alone.
     hike(
       5,
       5 * 60,
       -65,
-      { destination: 'Colle delle Traversette', route: 'from Pian del Re', passagePoints: null },
+      { destination: 'Colle delle Traversette', route: 'from Pian del Re', passagePoints: null, partySize: 1 },
       {
         id: 6,
         firstName: 'Giulia',
@@ -150,7 +153,7 @@ function activeHikes() {
         emergencyContact: 'Maria Verdi, +39 347 7654321',
       },
     ),
-    // Over two days, with no emergency contact.
+    // Over two days, with no emergency contact; a party of 2, the other member not known.
     hike(
       4,
       20 * 60,
@@ -159,6 +162,7 @@ function activeHikes() {
         destination: 'Giro del Monviso',
         route: 'tour of the Monviso, night at the Vallanta hut',
         passagePoints: 'Passo Gallarino, Rifugio Vallanta, Passo di San Chiaffredo',
+        partySize: 2,
       },
       {
         id: 5,
