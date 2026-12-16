@@ -19,6 +19,19 @@ function walkingTime(minutes) {
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }
 
+/** "2 hours", "1 minute": a number and its unit in words. */
+function inWords(count, unit) {
+  return `${count} ${unit}${count === 1 ? '' : 's'}`;
+}
+
+/** The same time for screen readers, in words ("1 hour 45 minutes"): "h" and "min" may be read letter by letter. */
+function walkingTimeInWords(minutes) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return inWords(rest, 'minute');
+  return rest === 0 ? inWords(hours, 'hour') : `${inWords(hours, 'hour')} ${inWords(rest, 'minute')}`;
+}
+
 /** A photo of the page: width and height keep its place while it loads. */
 function Photo({ photo, className, lazy = true }) {
   return (
@@ -87,7 +100,7 @@ export default function HomePage() {
           <p className="fs-5 mb-4">{hut.tagline}</p>
           {/* Side by side from 576px, stacked on a phone; "Check availability" stays the main action. */}
           <div className="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-start gap-3">
-            <Link to={routes.checkAvailability} className="btn btn-primary btn-lg mh-home-hero-btn">
+            <Link to={routes.checkAvailability} className="btn btn-primary btn-lg mh-home-hero-btn mh-home-hero-btn-main">
               <CalendarSearch aria-hidden="true" size={24} className="me-2" />
               Check availability
             </Link>
@@ -174,7 +187,8 @@ export default function HomePage() {
                       <h3 className="h5 mb-0">{poi.name}</h3>
                       <span className="mh-home-walk badge rounded-pill">
                         <Footprints aria-hidden="true" size={14} className="me-1" />
-                        {walkingTime(poi.walkingTimeMin)} walk
+                        <span aria-hidden="true">{walkingTime(poi.walkingTimeMin)} walk</span>
+                        <span className="visually-hidden">{walkingTimeInWords(poi.walkingTimeMin)} walk</span>
                       </span>
                     </div>
                     <p className="mb-0">{poi.description}</p>

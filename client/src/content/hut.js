@@ -20,7 +20,7 @@ export const hut = {
   facts: [
     { label: 'Altitude', value: '2,180 m' },
     { label: 'Open', value: 'All year' },
-    { label: 'From Pian Grande', value: '2 h 15 min, easy (E)' },
+    { label: 'From Pian Grande', value: '2 h 15 min, easy trail' },
     { label: 'Phone', value: '+39 0175 123 456' },
   ],
   tagline:
@@ -38,7 +38,7 @@ export const hut = {
     'reached on foot.',
   gettingThere:
     'Drive to the car park of Pian Grande (1,520 m), at the end of the Val Serena road (on summer weekends also ' +
-    'by bus from Borgo Serena). From there follow trail no. 12: 2 h 15 min, 660 m of ascent, easy (E). ' +
+    'by bus from Borgo Serena). From there follow trail no. 12: 2 h 15 min, 660 m of ascent, easy trail (CAI grade E). ' +
     'In winter the same trail is marked for snowshoes: check the avalanche bulletin before leaving and, if in ' +
     'doubt, call the hut on +39 0175 123 456.',
   // Each item: { name, description, walkingTimeMin, photo? } (minutes on foot from the hut; photo: H1)
@@ -63,7 +63,7 @@ export const hut = {
     },
     {
       name: "Punta dell'Aquila",
-      description: 'The summit above the hut, with a view of the whole valley; path EE, the last part on rocks',
+      description: 'The summit above the hut, with a view of the whole valley; a path for expert hikers (CAI grade EE), the last part on rocks',
       walkingTimeMin: 105,
       photo: { src: summitPhoto, alt: 'A stone summit cross in front of snowy peaks and clouds', ...CARD },
     },
@@ -74,17 +74,18 @@ export const hut = {
     book: { src: bookPhoto, alt: '', ...CARD }, // "Book a table" card: decorative, the card text says it all
     meals: { src: mealsPhoto, alt: 'Braised beef with polenta and green beans', ...CARD },
   },
-  // H1: the footer of the home page, shown as plain text (no links). Invented, like the hut.
+  // H1: the footer of every page, shown as plain text (no links). Invented, like the hut: the .example domain is
+  // reserved (RFC 2606), so the site, the email and the social accounts cannot belong to anyone.
   contacts: {
-    website: 'www.mountainhut-valserena.it',
+    website: 'www.mountainhut.example',
     area: 'Val Serena – Western Alps',
     address: "Colle dell'Aquila, 2,180 m, upper Val Serena",
     phone: '+39 0175 123 456',
-    email: 'info@mountainhut-valserena.it',
+    email: 'info@mountainhut.example',
     socials: [
-      { label: 'Instagram', value: '@mountainhut.valserena' },
-      { label: 'Facebook', value: 'Mountain Hut Val Serena' },
-      { label: 'X', value: '@MountainHutVS' },
+      { label: 'Instagram', value: '@mountain_hut_example' },
+      { label: 'Facebook', value: '@mountain_hut_example' },
+      { label: 'X', value: '@mountain_hut_example' },
     ],
   },
 };

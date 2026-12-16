@@ -43,6 +43,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  --bs-btn-border-width: 2px; /* the same height for both buttons */
+}
+
+/* "Check availability": a light border sets the green button apart from the dark green overlay, also on hover,
+   focus and click. */
+.mh-home-hero-btn-main {
+  --bs-btn-border-color: rgb(255 255 255 / 70%);
+  --bs-btn-hover-border-color: rgb(255 255 255 / 70%);
+  --bs-btn-active-border-color: rgb(255 255 255 / 70%);
 }
 
 /* Key facts: a white bar overlapping the bottom of the hero. */
