@@ -57,7 +57,7 @@ export default function SlotCard({ slot, isPastDay, expanded, onSelect, onViewTa
           {tableCount} {tableCount === 1 ? 'table' : 'tables'} · {seatCount} {seatCount === 1 ? 'seat' : 'seats'}
         </span>
         <span className="mh-slot-card-last-line w-100 mt-1">
-          <SlotOccupancy occupancy={slot} />
+          <SlotOccupancy occupancy={slot} wholeSlot />
         </span>
         {expanded ? (
           <ChevronUp aria-hidden="true" size={16} className="position-absolute bottom-0 end-0 m-2" />

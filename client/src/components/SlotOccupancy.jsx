@@ -7,9 +7,9 @@ import './SlotOccupancy.css';
 
 const LABELS = { full: 'Full', almostFull: 'Almost full' };
 
-/** @param {{ occupancy: { bookedSeats: number, freeSeats: number } }} props a Slot or a SlotTable */
-export default function SlotOccupancy({ occupancy }) {
-  const state = occupancyState(occupancy);
+/** @param {{ occupancy: { bookedSeats: number, freeSeats: number }, wholeSlot?: boolean }} props */
+export default function SlotOccupancy({ occupancy, wholeSlot = false }) {
+  const state = occupancyState(occupancy, { wholeSlot });
   const percent = Math.round((occupancy.bookedSeats / (occupancy.bookedSeats + occupancy.freeSeats)) * 100);
 
   return (

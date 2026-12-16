@@ -4,10 +4,10 @@
 
 const ALMOST_FULL = 0.8;
 
-/** 'full', 'almostFull' or null for a slot or a table with these booked and free seats. */
-export function occupancyState({ bookedSeats, freeSeats }) {
+/** 'full', 'almostFull' or null; only whole slots use the 80% almost-full threshold. */
+export function occupancyState({ bookedSeats, freeSeats }, { wholeSlot = false } = {}) {
   if (freeSeats <= 0) return 'full';
-  return bookedSeats / (bookedSeats + freeSeats) >= ALMOST_FULL ? 'almostFull' : null;
+  return wholeSlot && bookedSeats / (bookedSeats + freeSeats) >= ALMOST_FULL ? 'almostFull' : null;
 }
 
 /** "4 booked · 4 free", for a slot or a table. */
