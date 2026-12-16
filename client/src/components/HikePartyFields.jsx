@@ -171,6 +171,14 @@ export default function HikePartyFields({ idPrefix, value, onChange, errors, onB
           Add member
         </Button>
       )}
+      {/* No "Add member" and no members yet: say why (no number of people, or the hiker alone). With members, the
+          error on the number already says it; a full party has the counter. */}
+      {members.length === 0 && (!known || size < 1) && (
+        <p className="small text-body-secondary mb-0">Enter the number of people to add members.</p>
+      )}
+      {members.length === 0 && size === 1 && (
+        <p className="small text-body-secondary mb-0">Only you: no other members to add.</p>
+      )}
     </fieldset>
   );
 }
