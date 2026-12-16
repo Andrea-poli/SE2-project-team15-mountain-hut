@@ -30,6 +30,20 @@ describe('api/hikes', () => {
   });
 
   describe('without mocks (VITE_USE_MOCKS=false)', () => {
+    it('updateHikeParty replaces the party of the given hike (MH-23)', async () => {
+      const party = { partySize: null, partyMembers: [] };
+      const saved = { ...HIKE, ...party };
+      const fetch = vi.fn().mockResolvedValue(reply(200, saved));
+      vi.stubGlobal('fetch', fetch);
+      const api = await load(false);
+
+      await expect(api.updateHikeParty(12, party)).resolves.toEqual(saved);
+      const [path, init] = fetch.mock.lastCall;
+      expect(path).toBe('/api/hikes/12/party');
+      expect(init.method).toBe('PUT');
+      expect(JSON.parse(init.body)).toEqual(party);
+    });
+
     it('registerHike posts the hike as JSON to /api/hikes and answers the Hike', async () => {
       const fetch = vi.fn().mockResolvedValue(reply(201, HIKE));
       vi.stubGlobal('fetch', fetch);
@@ -102,6 +116,7 @@ describe('api/hikes', () => {
       const mockHikes = {
         registerHike: vi.fn().mockResolvedValue(HIKE),
         listMyHikes: vi.fn().mockResolvedValue([HIKE]),
+        updateHikeParty: vi.fn().mockResolvedValue(HIKE),
         completeHike: vi.fn().mockResolvedValue(HIKE),
       };
       vi.doMock('../../../src/api/mocks/hikes.js', () => mockHikes);
@@ -112,6 +127,9 @@ describe('api/hikes', () => {
       await expect(api.listMyHikes()).resolves.toEqual([HIKE]);
       await expect(api.completeHike(12)).resolves.toEqual(HIKE);
       expect(mockHikes.completeHike).toHaveBeenCalledWith(12);
+      const party = { partySize: 1, partyMembers: [] };
+      await expect(api.updateHikeParty(12, party)).resolves.toEqual(HIKE);
+      expect(mockHikes.updateHikeParty).toHaveBeenCalledWith(12, party);
       expect(fetch).not.toHaveBeenCalled();
     });
 
@@ -120,6 +138,7 @@ describe('api/hikes', () => {
     it.each([
       ['registerHike', (m) => m.registerHike(NEW_HIKE)],
       ['listMyHikes', (m) => m.listMyHikes()],
+      ['updateHikeParty', (m) => m.updateHikeParty(12, {})],
       ['completeHike', (m) => m.completeHike(12)],
     ])('%s never loads the mock when VITE_USE_MOCKS is not "true"', async (_name, call) => {
       const module = await load(true);

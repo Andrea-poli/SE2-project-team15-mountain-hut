@@ -136,3 +136,45 @@ test.describe('Register a hike and My hikes', () => {
     await expectNoHorizontalScroll(page);
   });
 });
+
+// MH-23 FT1 – each project uses its own hiker and the real list after registration.
+test('a hiker corrects a member and registers a party with one companion still unknown', async ({ page }) => {
+  await registerHiker(page.request);
+  await page.goto('/hikes/register');
+  await field(page, 'Suggested hike (optional)').selectOption({ label: 'Lago Bianco' });
+  await field(page, 'Departure').fill('2026-11-03T08:30');
+  await field(page, 'Expected return').fill('2026-11-03T12:00');
+  await field(page, 'Number of people, you included').fill('4');
+  const add = page.getByRole('button', { name: 'Add member' });
+  await add.click();
+  await field(page, 'Member 1 First name').fill('Anna');
+  await field(page, 'Member 1 Last name').fill('Rossi');
+  await field(page, 'Member 1 Mobile (optional)').fill('3401234567');
+  await add.click();
+  await field(page, 'Member 2 First name').fill('Luca');
+  await registerButton(page).click();
+
+  const last = field(page, 'Member 2 Last name');
+  await expect(last).toBeFocused();
+  await expect(page.getByText('Last name is required')).toBeVisible();
+  expect(await myHikes(page)).toEqual([]);
+  await expectAccessible(page);
+  await expectNoHorizontalScroll(page);
+
+  await last.fill('Verdi');
+  await registerButton(page).click();
+  await expect(page).toHaveURL('/my-hikes');
+  await page.reload();
+  const members = page.getByRole('list', { name: 'Party members, Lago Bianco' });
+  await expect(members.getByRole('listitem')).toHaveText([/Anna Rossi.*340 123 4567/, 'Luca Verdi']);
+  await expect(page.getByText('4 people · 2 of 3 members known')).toBeVisible();
+  await expectAccessible(page);
+  await expectNoHorizontalScroll(page);
+  expect(await myHikes(page)).toMatchObject([{
+    partySize: 4,
+    partyMembers: [
+      { firstName: 'Anna', lastName: 'Rossi', phone: '+393401234567' },
+      { firstName: 'Luca', lastName: 'Verdi', phone: null },
+    ],
+  }]);
+});

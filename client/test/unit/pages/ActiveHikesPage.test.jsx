@@ -536,3 +536,14 @@ describe('Active hikes – read again with the staff popup (MH-24, O2)', () => {
     expect(staffApi.listActiveHikes).toHaveBeenCalledTimes(1);
   });
 });
+
+it('MH-23 shows a lone hiker and the known companion in the staff party details', async () => {
+  vi.mocked(staffApi.listActiveHikes).mockResolvedValue([
+    { ...LUCA, partySize: 1 },
+    { ...ANNA, partySize: 2, partyMembers: [{ firstName: 'Eva', lastName: 'Verdi', phone: null }] },
+  ]);
+  renderActive();
+  expect(await screen.findByText('Alone')).toBeVisible();
+  expect(screen.getByText('Eva Verdi')).toBeVisible();
+  expect(screen.getByText(/1 of 1 member known/)).toBeVisible();
+});
