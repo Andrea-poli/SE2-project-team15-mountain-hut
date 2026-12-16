@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { countryLabels, examplePhone, isPhone, pastedInternationalPhone } from '../../../src/utils/phone.js';
+import {
+  countryLabels, examplePhone, formatPhone, isPhone, pastedInternationalPhone,
+} from '../../../src/utils/phone.js';
 
 describe('isPhone', () => {
   it('accepts valid numbers in E.164 format', () => {
@@ -41,5 +43,17 @@ describe('countryLabels', () => {
   it('labels each country with its name and calling code', () => {
     expect(countryLabels.IT).toBe('Italy +39');
     expect(countryLabels.CH).toBe('Switzerland +41');
+  });
+});
+
+// MH-13 FT1: a saved number (E.164) as people read it, in the staff slot page and the change page.
+describe('formatPhone', () => {
+  it('groups a saved number with its calling code', () => {
+    expect(formatPhone('+393471234567')).toBe('+39 347 123 4567');
+    expect(formatPhone('+447911123456')).toBe('+44 7911 123456');
+  });
+
+  it('leaves a text it cannot read as it is', () => {
+    expect(formatPhone('call the hut')).toBe('call the hut');
   });
 });

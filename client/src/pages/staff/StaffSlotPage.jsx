@@ -18,7 +18,6 @@ import { formatPhone } from '../../utils/phone.js';
 import './StaffSlotPage.css';
 
 function weekViewUrl(isoDate) {
-  if (!isoDate) return routes.staffSlots;
   const [year, month, day] = isoDate.split('-').map(Number);
   return `${routes.staffSlots}?week=${toLocalIsoDate(startOfWeek(new Date(year, month - 1, day)))}`;
 }
@@ -215,10 +214,10 @@ export default function StaffSlotPage() {
   const bookings = (data?.bookings ?? []).filter((booking) => booking.status === 'confirmed');
   const backToWeek = slot ? weekViewUrl(slot.date) : `${routes.staffSlots}${location.search}`;
 
-  let pageContent = null;
+  let pageContent;
   if (isLoading) pageContent = <Loading />;
   else if (error) pageContent = <ErrorMessage message={error} />;
-  else if (slot) {
+  else {
     pageContent = (
       <>
         <SlotHeader slot={slot} totalSeats={slot.bookedSeats + slot.freeSeats}

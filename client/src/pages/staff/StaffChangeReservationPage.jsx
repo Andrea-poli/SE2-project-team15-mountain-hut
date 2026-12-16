@@ -57,7 +57,7 @@ function requirementRows(requirements) {
   return (requirements ?? []).map((requirement, index) => ({
     id: `saved-${index}`,
     hasAllergies: requirement.hasAllergies,
-    description: requirement.description ? requirement.description.trim() : '',
+    description: requirement.description.trim(),
   }));
 }
 
