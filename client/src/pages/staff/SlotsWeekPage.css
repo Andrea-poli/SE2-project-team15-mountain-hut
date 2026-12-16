@@ -81,12 +81,7 @@
 
 .mh-slot-card-past {
   border-style: dashed;  
-}  
-
-.mh-slot-card-past .btn {  
-  --bs-btn-color: var(--mh-muted);  
-  --bs-btn-hover-color: var(--mh-muted);  
-}  
+}
 
 @media (min-width: 768px) {
   .mh-week-grid {

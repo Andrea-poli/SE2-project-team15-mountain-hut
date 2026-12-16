@@ -5,6 +5,7 @@
 // TODO: remove when MH-01 BE2 (POST/GET /api/bookings) is on dev, together with all mocks if the team drops mock mode.
 import { ApiError } from '../client.js';
 import { areRequirementsValid } from '../../utils/validation.js';
+import { allocateSeats } from './utils/bookingAllocation.js';
 import { checkAvailability } from './availability.js';
 import { loadBookings, saveBookings, TABLES } from './bookingStore.js';
 import { listPublicSlots } from './publicSlots.js';
@@ -35,22 +36,15 @@ export function dateOfSlot(slotId) {
 }
 
 /**
- * Seat split for a party: one table if any fits (the smallest that fits), otherwise as few tables
- * as possible, largest first. Close enough to the real rule (planning 3.2) for a mock.
+ * Assigns free tables using the contract rule and preserves this mock's `{ table, seats }` result shape.
  */
 export function allocate(free, partySize) {
-  const single = free.filter((t) => t.free >= partySize).sort((a, b) => a.free - b.free)[0];
-  if (single) return [{ table: single, seats: partySize }];
-  const result = [];
-  let left = partySize;
-  for (const table of [...free].sort((a, b) => b.free - a.free)) {
-    if (left === 0) break;
-    if (table.free === 0) continue;
-    const seats = Math.min(table.free, left);
-    result.push({ table, seats });
-    left -= seats;
-  }
-  return left === 0 ? result : null;
+  const tablesById = new Map(free.map((table) => [table.id, table]));
+  const allocation = allocateSeats(
+    free.map((table) => ({ ...table, freeSeats: table.free })),
+    partySize,
+  );
+  return allocation?.map(({ slotTableId, seats }) => ({ table: tablesById.get(slotTableId), seats })) ?? null;
 }
 
 export async function createBooking({ slotId, partySize, requirements = [] }) {
