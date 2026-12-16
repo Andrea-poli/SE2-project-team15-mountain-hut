@@ -1,5 +1,6 @@
-// Mock of GET /api/staff/hikes/active (MH-21). VITE_USE_MOCKS=true only. Same errors and order as openapi.yaml.
-// The times are relative to now, so the hikes are always in progress whenever the page is opened.
+// Mock of GET /api/staff/hikes/active (MH-21) and GET /api/staff/hikes/overdue (MH-24). VITE_USE_MOCKS=true only.
+// Same errors and order as openapi.yaml. The times are relative to now, so the hikes are always in progress whenever
+// the page is opened: one is 3 hours late (overdue, warden emailed), one 1 hour late (not overdue yet).
 import { ApiError } from '../client.js';
 import { currentUser } from './bookings.js';
 
@@ -8,6 +9,45 @@ const wait = () => new Promise((resolve) => setTimeout(resolve, DELAY_MS));
 
 // true: nobody is on a hike, to see the empty list.
 const NO_ACTIVE_HIKES = false;
+// true: no hike is overdue (the overdue ones are left out of both lists), to see the staff pages with no popup.
+const NO_OVERDUE_HIKES = false;
+// The overdue hiker confirms the safe arrival at this read of /overdue (the first read of the tab is 1, then one a
+// minute): the hike leaves both lists, so the "Hiker back safely" popup can be seen. null: never.
+// Counted in sessionStorage (all users), so a reload does not undo the arrival; a new tab starts again.
+const RETURN_AFTER_READS = 3;
+const READS_KEY = 'mh-mock-overdue-reads';
+const RETURNING_HIKE_ID = 1;
+
+// sessionStorage may be unavailable (private mode, blocked storage): then the count lasts until reload.
+let memoryReads = 0;
+
+function loadReads() {
+  try {
+    return Number(sessionStorage.getItem(READS_KEY)) || 0;
+  } catch {
+    return memoryReads;
+  }
+}
+
+function saveReads(reads) {
+  memoryReads = reads;
+  try {
+    sessionStorage.setItem(READS_KEY, String(reads));
+  } catch {
+    // keep memoryReads only
+  }
+}
+
+/** The overdue hiker has confirmed the safe arrival (see RETURN_AFTER_READS). */
+const hasReturned = () => RETURN_AFTER_READS !== null && loadReads() >= RETURN_AFTER_READS;
+
+/** `overdue` of an ActiveHike back `returnInMinutes` from now: null before 2 hours late; the mock warden is emailed. */
+function overdueOf(returnInMinutes) {
+  const hoursLate = Math.floor(-returnInMinutes / 60);
+  if (hoursLate < 2) return null;
+  const level = Math.min(hoursLate, 6);
+  return { hoursLate, level, lastEmailedLevel: level };
+}
 
 /** Hut-local "YYYY-MM-DDTHH:MM", `minutes` from now, rounded down to 5 minutes. */
 function localDateTime(minutes) {
@@ -21,25 +61,37 @@ function localDateTime(minutes) {
 function hike(id, departedMinutesAgo, returnInMinutes, details, hiker) {
   return {
     id,
-    ...details,
     departureAt: localDateTime(-departedMinutesAgo),
     expectedReturnAt: localDateTime(returnInMinutes),
+    partySize: null,
+    partyMembers: [],
+    ...details,
     state: 'inProgress',
     cancelled: false,
     completedAt: null,
     createdAt: new Date(Date.now() - (departedMinutesAgo + 12 * 60) * 60_000).toISOString(),
     hiker,
+    overdue: overdueOf(returnInMinutes),
   };
 }
 
 function activeHikes() {
   return [
-    // Still out after the expected return.
+    // Overdue: 3 hours after the expected return, with a party of 4 (MH-23); returns at RETURN_AFTER_READS.
     hike(
-      1,
-      7 * 60,
-      -45,
-      { destination: 'Rifugio Quintino Sella', route: 'via the Chiaretto lake', passagePoints: 'Lago Chiaretto, Colle del Viso' },
+      RETURNING_HIKE_ID,
+      9 * 60,
+      -(3 * 60 + 10),
+      {
+        destination: 'Rifugio Quintino Sella',
+        route: 'via the Chiaretto lake',
+        passagePoints: 'Lago Chiaretto, Colle del Viso',
+        partySize: 4,
+        partyMembers: [
+          { firstName: 'Laura', lastName: 'Rossi', phone: '+393471112223' },
+          { firstName: 'Paolo', lastName: null, phone: null },
+        ],
+      },
       {
         id: 2,
         firstName: 'Marco',
@@ -48,6 +100,22 @@ function activeHikes() {
         phone: '+39 333 1234567',
         notes: 'Asthmatic, carries an inhaler',
         emergencyContact: 'Laura Rossi, +39 347 1112223',
+      },
+    ),
+    // Still out 1 hour after the expected return: late, not overdue yet.
+    hike(
+      5,
+      5 * 60,
+      -65,
+      { destination: 'Colle delle Traversette', route: 'from Pian del Re', passagePoints: null },
+      {
+        id: 6,
+        firstName: 'Giulia',
+        lastName: 'Neri',
+        email: 'giulia.neri@example.com',
+        phone: '+39 333 5556667',
+        notes: null,
+        emergencyContact: 'Andrea Neri, +39 347 9998887',
       },
     ),
     // No passage points.
@@ -105,17 +173,37 @@ function activeHikes() {
   ];
 }
 
-/** Hikes in progress, earliest expected return first, then departure, then id (staff only). */
-export async function listActiveHikes() {
-  await wait();
+/** The hikes in progress now, in the order of the contract (earliest expected return, then departure, then id). */
+function hikesNow() {
+  if (NO_ACTIVE_HIKES) return [];
+  return activeHikes()
+    .filter((h) => !(NO_OVERDUE_HIKES && h.overdue))
+    .filter((h) => !(h.id === RETURNING_HIKE_ID && hasReturned()))
+    .sort(
+      (a, b) =>
+        a.expectedReturnAt.localeCompare(b.expectedReturnAt) ||
+        a.departureAt.localeCompare(b.departureAt) ||
+        a.id - b.id,
+    );
+}
+
+function checkStaff() {
   const user = currentUser();
   if (!user) throw new ApiError(401, 'Not logged in');
   if (user.role === 'hiker') throw new ApiError(403, 'Staff only');
-  if (NO_ACTIVE_HIKES) return [];
-  return activeHikes().sort(
-    (a, b) =>
-      a.expectedReturnAt.localeCompare(b.expectedReturnAt) ||
-      a.departureAt.localeCompare(b.departureAt) ||
-      a.id - b.id,
-  );
+}
+
+/** Hikes in progress, earliest expected return first, then departure, then id (staff only). */
+export async function listActiveHikes() {
+  await wait();
+  checkStaff();
+  return hikesNow();
+}
+
+/** The overdue hikes, the most late first (staff only). Each read counts towards RETURN_AFTER_READS. */
+export async function listOverdueHikes() {
+  await wait();
+  checkStaff();
+  saveReads(loadReads() + 1);
+  return hikesNow().filter((h) => h.overdue);
 }

@@ -1,11 +1,12 @@
-// Frame of every page: skip link, navbar, main area and footer (H1). Used as the root layout route,
-// so the navbar stays mounted while the pages change in <Outlet />.
+// Frame of every page: skip link, navbar, main area, footer (H1) and the staff popups of the overdue hikers (MH-24).
+// Used as the root layout route, so the navbar and the popups stay mounted while the pages change in <Outlet />.
 import Container from 'react-bootstrap/Container';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../auth/useAuth.js';
 import AppNavbar from './AppNavbar.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import ErrorMessage from './ErrorMessage.jsx';
+import OverdueNotices from './OverdueNotices.jsx';
 import SiteFooter from './SiteFooter.jsx';
 import { routes } from '../routes.js';
 
@@ -45,6 +46,8 @@ export default function PageLayout() {
         </Container>
       </main>
       <SiteFooter />
+      {/* MH-24: the overdue / back safely popups of the staff, on every page (nothing for guests and hikers). */}
+      <OverdueNotices />
     </div>
   );
 }

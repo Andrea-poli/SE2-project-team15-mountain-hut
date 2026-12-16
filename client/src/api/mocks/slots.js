@@ -204,7 +204,7 @@ export async function createSlot(slot) {
     id: Math.max(0, ...mockSlots.map(({ id }) => id)) + 1,
     status: 'open',
     past: false,
-    menu: null,
+    menu: slot.menu ?? null, // issue #123: the menu can be given with the slot
     ...withOccupancy(slot.tables.map((table, index) => ({ ...table, id: Date.now() + index }))),
   };
   mockSlots.push(created);
