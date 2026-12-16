@@ -75,7 +75,8 @@ export const hut = {
     meals: { src: mealsPhoto, alt: 'Braised beef with polenta and green beans', ...CARD },
   },
   // H1: the footer of every page, shown as plain text (no links). Invented, like the hut: the .example domain is
-  // reserved (RFC 2606), so the site, the email and the social accounts cannot belong to anyone.
+  // reserved (RFC 2606), so the website and the email cannot belong to anyone. A social account name cannot be
+  // reserved: "mountain_hut_example" is only a name that says it is an example.
   contacts: {
     website: 'www.mountainhut.example',
     area: 'Val Serena – Western Alps',

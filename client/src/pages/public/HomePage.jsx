@@ -63,8 +63,9 @@ function InfoCard({ id, icon: Icon, title, children }) {
   );
 }
 
-// A card with a photo, a text and a link styled as a button (it opens a page, so it is a link).
-function ActionCard({ id, photo, title, text, to, linkText }) {
+// A card with a photo, a text and a link styled as a button (it opens a page, so it is a link). The link has the
+// same name and icon as the hero button and the navbar link to the same page, so it is recognised at once.
+function ActionCard({ id, photo, title, text, to, linkText, icon: Icon }) {
   return (
     <Col>
       <Card as="section" aria-labelledby={id} className="mh-home-action h-100">
@@ -78,7 +79,8 @@ function ActionCard({ id, photo, title, text, to, linkText }) {
                 {title}
               </h2>
               <p>{text}</p>
-              <Link to={to} className="btn btn-primary mt-auto">
+              <Link to={to} className="btn btn-primary mt-auto d-inline-flex align-items-center">
+                <Icon aria-hidden="true" size={20} className="me-2" />
                 {linkText}
               </Link>
             </Card.Body>
@@ -130,7 +132,8 @@ export default function HomePage() {
           title="Book a table"
           text="Meals are served in turns at lunch and dinner: check the free seats for your party and book ahead."
           to={routes.checkAvailability}
-          linkText="Find a table"
+          linkText="Check availability"
+          icon={CalendarSearch}
         />
         <ActionCard
           id="meals-and-menus"
@@ -138,7 +141,8 @@ export default function HomePage() {
           title="Meals and menus"
           text="See the times of lunch and dinner and the menu of each meal."
           to={routes.meals}
-          linkText="See the meals"
+          linkText="Meals"
+          icon={Soup}
         />
       </Row>
 
