@@ -6,6 +6,7 @@ import { createApp } from '../../src/app.js';
 import { setNow } from '../../src/clock.js';
 import { getDb } from '../../src/dao/db.js';
 import * as hikeDao from '../../src/dao/hikeDao.js';
+import * as userDao from '../../src/dao/userDao.js';
 import { clearDb, loggedIn as loggedInOn } from '../helpers/bookingApi.js';
 import { useFixedClock } from '../helpers/fixedClock.js';
 
@@ -288,5 +289,90 @@ describe('PUT /api/hikes/{id}/party – replacement (MH-23)', () => {
 
     expectError(await replace(staff.agent, hike.body.id, { partySize: 1, partyMembers: [] }),
       403, 'Only hikers can change the party of a hike');
+  });
+
+  it('accepts a party change one minute before departure', async () => {
+    const { agent } = await loggedIn();
+    const initial = await register(agent, {
+      partySize: 2,
+      partyMembers: [{ firstName: 'Anna', lastName: 'Bianchi' }],
+    });
+    // Set time one minute before departure (hike departs at 08:30, so now at 08:29)
+    setNow('2026-11-03T08:29');
+
+    const res = await replace(agent, initial.body.id, { partySize: 1, partyMembers: [] });
+    expect(res.status).toBe(200);
+    expect(res.body.partySize).toBe(1);
+    expect(res.body.partyMembers).toEqual([]);
+    // Party should be updated
+    expect((await agent.get('/api/hikes')).body[0]).toMatchObject({
+      partySize: 1,
+      partyMembers: [],
+    });
+  });
+
+  it.each([
+    ['cancelled', '2026-11-02T09:00:00.000Z'],
+    ['completed', '2026-11-02T14:00:00.000Z'],
+  ])('gets 409 for a %s hike with party unchanged', async (completionTime) => {
+    const { agent } = await loggedIn();
+    const initial = await register(agent, {
+      partySize: 2,
+      partyMembers: [{ firstName: 'Anna', lastName: 'Bianchi' }],
+    });
+    // Complete the hike before trying to change the party
+    await hikeDao.complete(await getDb(), initial.body.id, completionTime);
+
+    expectError(await replace(agent, initial.body.id, { partySize: 1, partyMembers: [] }),
+      409, 'The hike is already completed');
+    // Party should remain unchanged
+    expect((await agent.get('/api/hikes')).body[0]).toMatchObject({
+      partySize: initial.body.partySize,
+      partyMembers: initial.body.partyMembers,
+    });
+  });
+
+  it('shows partySize and partyMembers for active hikes via staff endpoint', async () => {
+    const employee = await loggedIn('employee');
+    const luca = await userDao.create(await getDb(), {
+      email: 'luca.test@example.com',
+      firstName: 'Luca',
+      lastName: 'Verdi',
+      phone: '+393471112223',
+      notes: '',
+      emergencyContact: '',
+      role: 'hiker',
+    });
+    const saved = await hikeDao.create(await getDb(), {
+      hikerId: luca.id,
+      destination: 'Rifugio Quintino Sella',
+      route: 'via the Chiaretto lake',
+      passagePoints: 'Lago Chiaretto',
+      departureAt: '2026-11-02T08:00', 
+      expectedReturnAt: '2026-11-02T16:00',
+      createdAt: '2026-11-02T10:00:00.000Z',
+      partySize: 4,
+      partyMembers: [
+        { firstName: 'Laura', lastName: 'Rossi', phone: '+393471112223' },
+        { firstName: 'Paolo', lastName: null, phone: null },
+      ],
+    });
+
+    const staffAgent = employee.agent;
+    const res = await staffAgent.get('/api/staff/hikes/active');
+
+    expect(res.status).toBe(200);
+    const hike = res.body.find((h) => h.id === saved.id);
+    expect(hike).toBeDefined();
+    expect(hike.partySize).toBe(4);
+    expect(hike.partyMembers).toHaveLength(2);
+    expect(hike.partyMembers[0]).toMatchObject({
+      firstName: 'Laura',
+      lastName: 'Rossi',
+    });
+    expect(hike.partyMembers[1]).toMatchObject({
+      firstName: 'Paolo',
+      lastName: null,
+    });
   });
 });
