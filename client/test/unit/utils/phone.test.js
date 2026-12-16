@@ -46,6 +46,14 @@ describe('countryLabels', () => {
   });
 });
 
-it('formatPhone keeps the saved text when it cannot parse the number', () => {
-  expect(formatPhone('unknown')).toBe('unknown');
+// MH-13 FT1: a saved number (E.164) as people read it, in the staff slot page and the change page.
+describe('formatPhone', () => {
+  it('groups a saved number with its calling code', () => {
+    expect(formatPhone('+393471234567')).toBe('+39 347 123 4567');
+    expect(formatPhone('+447911123456')).toBe('+44 7911 123456');
+  });
+
+  it('leaves a text it cannot read as it is', () => {
+    expect(formatPhone('call the hut')).toBe('call the hut');
+  });
 });

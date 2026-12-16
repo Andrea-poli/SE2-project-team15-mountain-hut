@@ -16,6 +16,12 @@ const hikeMocks = () =>
     ? import('./mocks/activeHikes.js')
     : Promise.reject(new Error('Mocks are off'));
 
+/** Get a slot with its confirmed reservations and table occupancy (GET /api/staff/slots/{id}/bookings). */
+export async function getSlotBookings(id) {
+  if (useMocks) return (await mocks()).getSlotBookings(Number(id));
+  return apiFetch(`/api/staff/slots/${encodeURIComponent(id)}/bookings`);
+}
+
 /**
  * Search for hikers by name, phone or email. Query must have at least 2 chars.
  * Returns up to 20 HikerSummary objects, sorted by last name then first name.
@@ -35,6 +41,17 @@ export async function searchHikers(q) {
 export async function createStaffBooking(body) {
   if (useMocks) return (await mocks()).createStaffBooking(body);
   return apiFetch('/api/staff/bookings', { method: 'POST', body });
+}
+
+/**
+ * Change a staff booking.
+ * PATCH /api/staff/bookings/{id}: slotId, partySize and optional requirements.
+ * Returns the updated StaffSlotBooking.
+ * Throws ApiError (400/401/403/404/409).
+ */
+export async function changeStaffBooking(id, change) {
+  if (useMocks) return (await mocks()).changeStaffBooking(Number(id), change);
+  return apiFetch(`/api/staff/bookings/${encodeURIComponent(id)}`, { method: 'PATCH', body: change });
 }
 
 /**

@@ -189,6 +189,20 @@ export async function findByHiker(db, hikerId) {
 }
 
 /**
+ * The confirmed bookings of a slot (MH-13, staff slot page), each like findById, oldest first (created_at, then
+ * id). Cancelled bookings are left out: their seats are free again.
+ */
+export async function findConfirmedBySlot(db, slotId) {
+  const rows = await db.all(
+    'SELECT id FROM bookings WHERE slot_id = ? AND status = ? ORDER BY created_at, id',
+    [slotId, BOOKING_STATUS.CONFIRMED],
+  );
+  const bookings = [];
+  for (const { id } of rows) bookings.push(await findById(db, id));
+  return bookings;
+}
+
+/**
  * Saves the party requirements of a booking (MH-05), in the order of the list.
  * Call it inside the transaction that saves the booking (withTransaction, transaction.js):
  * the booking and its requirements are saved together or not at all.

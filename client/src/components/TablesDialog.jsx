@@ -1,6 +1,6 @@
 // MH-12 FE1 – the occupancy of every table of a slot in a dialog, opened by "Tables and seats" on the open slot card
 // of the staff week view (review of PR #127: the list in the narrow card overflowed). The whole slot first, then one
-// row per table with its seats, "X booked · Y free", the Full / Almost full badge and the bar (SlotOccupancy).
+// row per table with its seats, "X booked · Y free", a Full badge when no seats remain and the bar (SlotOccupancy).
 // A quick look from the week: the reservations of a slot are on the MH-13 slot page. The page mounts the dialog only
 // while it is open; react-bootstrap Modal closes it with Close, × or Esc and gives the focus back to the button.
 import { useId } from 'react';
@@ -29,7 +29,7 @@ export default function TablesDialog({ slot, onHide }) {
           <span>Whole slot</span>
           <span className="text-body-secondary fw-normal">{seatsText(slot.bookedSeats + slot.freeSeats)}</span>
         </div>
-        <SlotOccupancy occupancy={slot} />
+        <SlotOccupancy occupancy={slot} wholeSlot />
         <ul className="list-unstyled mb-0 mt-3">
           {slot.tables.map((table) => (
             <li key={table.id} className="border-top py-2">

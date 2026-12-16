@@ -58,6 +58,33 @@ export async function withOccupancy(slots) {
   });
 }
 
+/** Tables in natural name order: T2 before T10 (numbers compared as numbers), then by id. */
+function naturalTableOrder(tables) {
+  return [...tables].sort(
+    (left, right) =>
+      left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: 'base' }) || left.id - right.id,
+  );
+}
+
+/**
+ * The Slot of the contract, for every staff answer that has one (/api/slots, MH-13 slot page): occupancy (MH-12),
+ * past, tables in natural name order. Same order as `slots`.
+ * @param {object[]} slots as slotDao returns them
+ */
+export async function slotAnswers(slots) {
+  return (await withOccupancy(slots)).map((slot) => ({
+    ...slot,
+    past: hasStarted(slot),
+    tables: naturalTableOrder(slot.tables),
+  }));
+}
+
+/** slotAnswers for one slot. */
+export async function slotAnswer(slot) {
+  const [answer] = await slotAnswers([slot]);
+  return answer;
+}
+
 /**
  * Checks a new slot, its optional menu included (issue #123: same rules as setSlotMenu, MH-10).
  * @returns {string | null} the menu as it is stored: trimmed, null when missing, null or blank
