@@ -119,3 +119,82 @@ describe('api/staff', () => {
     });
   });
 });
+
+// MH-13 FT1 – the two staff endpoints of MH-13 (openapi listSlotBookings, changeStaffBooking), same rules.
+describe('api/staff – MH-13 slot page and staff change', () => {
+  const SLOT_BOOKINGS = {
+    slot: { id: 3, date: '2026-11-06', startTime: '12:00', endTime: '14:00', label: 'Lunch', status: 'open',
+      menu: null, past: false, bookedSeats: 2, freeSeats: 2,
+      tables: [{ id: 9, name: 'T1', seats: 4, bookedSeats: 2, freeSeats: 2 }] },
+    bookings: [STAFF_BOOKING],
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.doUnmock('../../../src/api/mocks/staff.js');
+  });
+
+  it('getSlotBookings gets GET /api/staff/slots/{id}/bookings', async () => {
+    const fetch = vi.fn().mockImplementation(async () => reply(200, SLOT_BOOKINGS));
+    vi.stubGlobal('fetch', fetch);
+    const api = await load(false);
+    await expect(api.getSlotBookings(3)).resolves.toEqual(SLOT_BOOKINGS);
+    expect(fetch.mock.lastCall[0]).toBe('/api/staff/slots/3/bookings');
+    expect(fetch.mock.lastCall[1].method).toBeUndefined(); // GET
+  });
+
+  it('changeStaffBooking sends only the change as JSON with PATCH /api/staff/bookings/{id}', async () => {
+    const fetch = vi.fn().mockResolvedValue(reply(200, { ...STAFF_BOOKING, partySize: 3 }));
+    vi.stubGlobal('fetch', fetch);
+    const api = await load(false);
+    await expect(api.changeStaffBooking(101, { partySize: 3 })).resolves.toMatchObject({ partySize: 3 });
+    const [path, init] = fetch.mock.lastCall;
+    expect(path).toBe('/api/staff/bookings/101');
+    expect(init).toMatchObject({ method: 'PATCH', headers: { 'Content-Type': 'application/json' } });
+    expect(JSON.parse(init.body)).toEqual({ partySize: 3 });
+  });
+
+  it('passes on the server refusals as ApiError with status and message', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(reply(404, { error: 'Slot not found' }))
+        .mockResolvedValueOnce(reply(409, { error: 'Not enough seats available for this party' })),
+    );
+    const api = await load(false);
+    const missing = await api.getSlotBookings(999).catch((e) => e);
+    expect(missing).toBeInstanceOf(api.ApiError);
+    expect(missing).toMatchObject({ status: 404, message: 'Slot not found' });
+    await expect(api.changeStaffBooking(101, { partySize: 30 })).rejects.toMatchObject({
+      status: 409, message: 'Not enough seats available for this party',
+    });
+  });
+
+  it('with mocks, answers from the mock module (ids as numbers), without any request', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const mockStaff = {
+      getSlotBookings: vi.fn().mockResolvedValue(SLOT_BOOKINGS),
+      changeStaffBooking: vi.fn().mockResolvedValue(STAFF_BOOKING),
+    };
+    vi.doMock('../../../src/api/mocks/staff.js', () => mockStaff);
+    const api = await load(true);
+
+    await expect(api.getSlotBookings('3')).resolves.toEqual(SLOT_BOOKINGS);
+    expect(mockStaff.getSlotBookings).toHaveBeenCalledWith(3);
+    await expect(api.changeStaffBooking('101', { partySize: 3 })).resolves.toEqual(STAFF_BOOKING);
+    expect(mockStaff.changeStaffBooking).toHaveBeenCalledWith(101, { partySize: 3 });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['getSlotBookings', (m) => m.getSlotBookings(3)],
+    ['changeStaffBooking', (m) => m.changeStaffBooking(101, { partySize: 3 })],
+  ])('%s never loads the mock when VITE_USE_MOCKS is not "true"', async (_name, call) => {
+    const module = await load(true);
+    vi.stubEnv('VITE_USE_MOCKS', 'false');
+    await expect(call(module)).rejects.toThrow('Mocks are off');
+  });
+});

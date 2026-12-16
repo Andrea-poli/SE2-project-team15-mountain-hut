@@ -160,3 +160,22 @@ describe('SlotCard – menu (MH-10)', () => {
     expect(onViewMenu).toHaveBeenCalledWith(started);
   });
 });
+
+// MH-13 FT1: the open card leads to the slot page (tables and reservations), keeping the week of the slot.
+// Found by its text: it is a link (an <a> with the address), whatever role the button style gives it.
+const slotDetails = () => screen.queryByText('Slot details', { exact: true })?.closest('a') ?? null;
+
+describe('SlotCard – slot page (MH-13)', () => {
+  it('an open card links to the slot page with "Slot details"; a closed card has no such link', () => {
+    const { rerender } = renderWithRouter(<SlotCard slot={slot()} expanded={false} onSelect={() => {}} />);
+    expect(slotDetails()).toBeNull();
+
+    rerender(<SlotCard slot={slot()} expanded onSelect={() => {}} />);
+    expect(slotDetails()).toHaveAttribute('href', '/staff/slots/3?week=2026-11-05');
+  });
+
+  it('also on a past slot: the slot page shows it read only', () => {
+    renderWithRouter(<SlotCard slot={slot({ past: true })} isPastDay expanded onSelect={() => {}} />);
+    expect(slotDetails()).toHaveAttribute('href', '/staff/slots/3?week=2026-11-05');
+  });
+});
