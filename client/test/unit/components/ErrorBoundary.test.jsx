@@ -1,5 +1,5 @@
 // A page that crashes (ErrorBoundary inside PageLayout): message in the main area, navbar still there.
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authApi from '../../../src/api/auth.js';
@@ -19,15 +19,36 @@ describe('ErrorBoundary', () => {
     vi.mocked(authApi.me).mockRejectedValue(new ApiError(401, 'Not logged in'));
     vi.spyOn(console, 'error').mockImplementation(() => {}); // React logs the caught error
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
-  it('shows "Something went wrong" and a link to the home page, and keeps the navbar', async () => {
+  it('shows "Something went wrong" and both recovery buttons, and keeps the navbar', async () => {
     renderPage(<BrokenPage />, { path: '/broken', layout: <PageLayout /> });
     expect(await screen.findByRole('heading', { level: 1, name: 'Something went wrong' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Go back' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Go to the home page' })).toBeInTheDocument();
     const navbar = screen.getByRole('navigation');
     expect(await within(navbar).findByRole('link', { name: 'Log in' })).toBeInTheDocument();
     expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { level: 1 }));
+  });
+
+  it('navigates home when the home-page button is clicked', async () => {
+    renderPage(<BrokenPage />, { path: '/broken', layout: <PageLayout /> });
+    const homeButton = await screen.findByRole('button', { name: 'Go to the home page' });
+    const assign = vi.fn();
+    vi.stubGlobal('window', new Proxy(window, {
+      get(target, property) {
+        if (property === 'location') return { assign };
+        return Reflect.get(target, property, target);
+      },
+    }));
+
+    fireEvent.click(homeButton);
+
+    expect(assign).toHaveBeenCalledOnce();
+    expect(assign).toHaveBeenCalledWith('/');
   });
 
   it('goes back when the Go back button is activated', async () => {
