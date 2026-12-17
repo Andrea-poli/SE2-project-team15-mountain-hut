@@ -248,6 +248,15 @@ Days and times are relative to the moment of the seed (hike times rounded down t
 "Keyboard only" and "360 px" as in sprint 2. Fill the Result column with Pass, or Fail plus a short note.
 Checked by: Arad, on `dev` 251e2f6 (all sprint 4 stories, TD1 and the U3 demo data), 17 Dec 2026.
 
+### H1 Home page
+
+| Check | Result |
+|---|---|
+| As a guest, the home page: photo with the name and the tagline, "Check availability" and "Meals", the key facts, the "Book a table" and "Meals and menus" cards, the points of interest with walking times, the footer with address and contacts | Pass |
+| "Check availability" and "Meals", in the hero and in the cards, open their pages | Pass |
+| The footer is on every page (also staff and hiker pages) | Pass |
+| 360 px: the home page and the footer fit, no horizontal scroll | Pass |
+
 ### MH-12 Monitor occupancy
 
 | Check | Result |
@@ -281,7 +290,7 @@ Luca Verdi is out on a hike that was expected back 1 hour before the seed: he is
 |---|---|
 | Right after the seed (Luca 1 h late): no popup on the staff pages; Active hikes shows Luca with no "Overdue" badge | Pass: checked at 14:37 (expected back 13:30) |
 | Luca 2 hours late: within a minute the server console prints an email to warden@example.com, "Overdue hiker: Luca Verdi, 2 hours late", with destination (Monviso summit), route, departure, expected back, phone, emergency contact "not given", party "3 people, the hiker included", and when the next alert comes | Pass: email of 15:30 as described; then one each hour (3 h, 4 h) |
-| employee@example.com on any staff page (Slots, New reservation): the popup "Hiker overdue": "Luca Verdi has not confirmed the safe arrival: 2 hours late (expected back <day>, <time>, Monviso summit). The warden has been emailed."; the focus is on "Open Active hikes" | Pass: checked at 4 hours late: "Luca Verdi (party of 3) has not confirmed the safe arrival: 4 hours late (…)" |
+| employee@example.com on any staff page (Slots, New reservation): the popup "Hiker overdue": "Luca Verdi (party of 3) has not confirmed the safe arrival: 2 hours late (expected back <day>, <time>, Monviso summit). The warden has been emailed."; the focus is on "Open Active hikes" | Pass: checked at 4 hours late: "Luca Verdi (party of 3) has not confirmed the safe arrival: 4 hours late (…)" |
 | "Dismiss" (and Esc) closes it, the focus goes back where it was; other staff pages and a reload do not show it again in the same hour | Pass |
 | "Open Active hikes" → /staff/hikes: Luca first, with a red border and "Overdue 2 h · warden emailed" next to his name; the other hikes have no badge | Pass: "Overdue 4 h · warden emailed" (checked at 4 h) |
 | warden@example.com (other browser or after logging out and in) gets the popup too; hiker@example.com and a guest never get it | Pass |
