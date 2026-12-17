@@ -8,6 +8,7 @@ One row per check: what was checked, result. Minor axe findings that the E2E tes
 
 None in the E2E run of 5 Nov 2026 (all scenarios, desktop and phone).
 None in the E2E run of 3 Dec 2026 on `dev` 5e8c153 (sprint 3, 126 tests, desktop and phone).
+None in the E2E run of 17 Dec 2026 on `dev` 251e2f6 (sprint 4: MH-12, I1, MH-13, MH-23, MH-24, H1, TD1; 148 tests, desktop and phone).
 
 ## Common base
 
@@ -239,3 +240,94 @@ Checked by: Arad, on `dev` 5e8c153, 3 Dec 2026.
 | Register and Log in still accept normal email addresses after the email check change (TD1, #112); "name@" → an error under Email | Pass |
 | `npm run test:e2e` → all passing; minor axe violations printed, if any, copied in "Minor axe violations" above | Pass: 126/126, no minor axe violations |
 | Docker image of the release (README, Docker section): the app opens, the demo accounts log in, Meals and Active hikes show the demo data | Pass: `docker compose up --build` from `dev` 5e8c153 on a fresh volume, `node docker/smoke-test.js` 41/41; pages, the three demo accounts, Meals and Active hikes (5 hikes) as in the demo data |
+
+## Sprint 4 (C2)
+
+Same setup as sprint 3: `npm run seed`, then `npm run dev`, browser on http://localhost:5173, no SMTP_* in `.env` (emails are printed on the server console).
+Days and times are relative to the moment of the seed (hike times rounded down to the quarter hour). Run `npm run seed` again before each story below: some checks book seats, create slots or complete hikes.
+"Keyboard only" and "360 px" as in sprint 2. Fill the Result column with Pass, or Fail plus a short note.
+Checked by: Arad, on `dev` 251e2f6 (all sprint 4 stories, TD1 and the U3 demo data), 17 Dec 2026.
+
+### MH-12 Monitor occupancy
+
+| Check | Result |
+|---|---|
+| employee@example.com, Slots, this week: every closed slot card shows "N booked · M free" and a bar; tomorrow's lunch "25 booked · 1 free" with "Almost full"; the dinner in 3 days "24 booked · 0 free" with "Full"; today's dinner "0 booked · 24 free" with no badge | Pass |
+| Cancelled bookings are not counted: the lunch in 3 days (a cancelled booking of Anna in the seed) shows "13 booked · 13 free" | Pass |
+| Open tomorrow's dinner card → "Tables and seats": one row per table with its seats, "X booked · Y free", badge and bar; T1 "2 booked · 0 free" Full, T2 "2 booked · 2 free", T5 "8 booked · 0 free" Full; the dialog says 24 seats in all | Pass |
+| After a booking: hiker@example.com books 2 people for today's dinner; back as employee, Slots (reload) → today's dinner "2 booked · 22 free" | Pass: the booking of 2 made as hiker@example.com in another session; after reload "2 booked · 22 free" |
+| warden@example.com sees the same numbers; a hiker has no Slots page ("Page not available" on /staff/slots) | Pass |
+| Keyboard only: every slot card and "Tables and seats" reachable with Tab, the dialog closes with Esc and the focus goes back; a screen reader reads the numbers (the bar is hidden from it) | Pass: all 15 cards reached with Tab; Esc closes the dialog, focus back on "Tables and seats"; bars hidden from screen readers |
+| 360 px: the week view with occupancy and the "Tables and seats" dialog fit, no horizontal scroll | Pass |
+
+### I1 Menu in New slot (issue #123)
+
+| Check | Result |
+|---|---|
+| employee@example.com, Slots, next week: "Add slot" on a day → the form has a "Menu (optional)" section after the tables, with the toolbar and the Preview (mockup UI-9) | Pass |
+| Breakfast 08:00–09:00, T1 4 seats, a menu of two lines with one word in bold → "Create slot" → that week, "Slot created", the new card says "Menu set"; "View menu" shows it formatted | Pass |
+| As a guest, Meals, that week: the breakfast with its menu formatted as written | Pass |
+| Another slot (Snack 16:00–17:00, same day) with the menu left empty → created with "No menu" | Pass |
+| A menu over 2000 characters → the error on the menu field, focus on it, nothing created; shortened → the error goes away and the slot is created | Pass: counter "You have 1 character too many" and "The menu must be 2000 characters or fewer." |
+| "Reuse a previous menu" in the New slot form: search "fondue" → "Use this menu" copies it into the field | Pass: finds the dinner menu of Sun 20 Dec |
+| Keyboard only: the menu field and its toolbar buttons with Tab + Enter, Create slot | Pass |
+| 360 px: the New slot form with menu, toolbar and preview, no horizontal scroll | Pass |
+
+### MH-24 Identify overdue hikers
+
+Luca Verdi is out on a hike that was expected back 1 hour before the seed: he is overdue (2 hours late) one hour after the seed. Either wait for it, or set `FAKE_NOW=<seed day>T<seed time + 1 h>` in `.env` and restart the server (remove it afterwards).
+
+| Check | Result |
+|---|---|
+| Right after the seed (Luca 1 h late): no popup on the staff pages; Active hikes shows Luca with no "Overdue" badge | Pass: checked at 14:37 (expected back 13:30) |
+| Luca 2 hours late: within a minute the server console prints an email to warden@example.com, "Overdue hiker: Luca Verdi, 2 hours late", with destination (Monviso summit), route, departure, expected back, phone, emergency contact "not given", party "3 people, the hiker included", and when the next alert comes | Pass: email of 15:30 as described; then one each hour (3 h, 4 h) |
+| employee@example.com on any staff page (Slots, New reservation): the popup "Hiker overdue": "Luca Verdi has not confirmed the safe arrival: 2 hours late (expected back <day>, <time>, Monviso summit). The warden has been emailed."; the focus is on "Open Active hikes" | Pass: checked at 4 hours late: "Luca Verdi (party of 3) has not confirmed the safe arrival: 4 hours late (…)" |
+| "Dismiss" (and Esc) closes it, the focus goes back where it was; other staff pages and a reload do not show it again in the same hour | Pass |
+| "Open Active hikes" → /staff/hikes: Luca first, with a red border and "Overdue 2 h · warden emailed" next to his name; the other hikes have no badge | Pass: "Overdue 4 h · warden emailed" (checked at 4 h) |
+| warden@example.com (other browser or after logging out and in) gets the popup too; hiker@example.com and a guest never get it | Pass |
+| In a private window luca.verdi@example.com (hikerpass), My hikes → "I'm back safely" → "Yes, I'm back": the console prints the "hiker returned" email to the warden (PO #69); in the employee window, within a minute, "Hiker back safely": "Luca Verdi has confirmed the safe arrival (Monviso summit, …). The alerts have stopped.", focus on "OK"; Luca is no longer in Active hikes | Pass: Luca confirmed from his own account (same request as the button); "Hiker back safely" after 50 s; "Hiker returned" email to the warden |
+| Keyboard only: the popup buttons with Tab, Enter and Esc; the focus stays in the popup while it is open | Pass: Tab stays on the popup buttons (only the browser controls in between) |
+| 360 px: the popup (also with two hikers) and the badge in Active hikes fit, no horizontal scroll | Pass: one hiker checked at 360 px; two hikers at phone size are covered by the E2E (overdueHikes, phone) |
+
+### MH-23 Register party members
+
+With the sprint 4 demo data (U3): parties on the seeded hikes.
+
+| Check | Result |
+|---|---|
+| hiker@example.com, Register a hike: a "Your party" section with "Number of people, you included"; once a number is entered, "Party members" with "Add member" | Pass |
+| 3 people, two members (Marta Bianchi with a mobile number, Luca Neri without) → registered; on My hikes the card shows "3 people · 2 of 2 members known", the members, the phone as people read it ("+39 347 …") and only the name for the other | Pass |
+| Errors, each on its field with the focus on the first one: 2 people and two members → "Too many members: with 2 people you can add at most 1"; a member without last name → "Last name is required"; a wrong mobile number → "Enter a valid mobile number for the chosen country"; members but no number of people → "Enter the number of people to add party members" | Pass |
+| No party at all → registered; the card says "Party not given"; 1 person → "Only you" | Pass |
+| My hikes after the seed: the hike in progress "4 people · 3 of 3 members known" (Elisa Conti, Davide Ferri with no phone, Sara Galli); the planned one tomorrow "2 people · 0 of 1 member known" with "Edit party"; no "Edit party" on the hike in progress, the cancelled or the completed ones | Pass |
+| "Edit party" on the planned hike: add a member, Save → the card shows the new party; Save again with no change → "Nothing to change"; Cancel and Esc change nothing; a reload with unsaved changes asks first | Pass |
+| employee@example.com, Active hikes: Luca Verdi "3 people · 1 of 2 members known" with Marta Verdi and her phone; Hannah Hiker "4 people · 3 of 3 members known"; Anna Bianchi "Alone"; Giulia Neri and Paolo Russo "Party not given" | Pass |
+| The overdue popup and the warden email of Luca (MH-24) give his party of 3 | Pass: popup "Luca Verdi (party of 3)", email "Party: 3 people, the hiker included" |
+| Keyboard only: number of people, Add member, every member field, Save; the focus goes to the error after a wrong Save | Pass |
+| 360 px: Register a hike with three members, My hikes cards, the Edit party dialog and Active hikes, no horizontal scroll | Pass |
+
+### MH-13 Change a reservation
+
+No Edit seating: dropped after the PO answer on #60. Changes are seated again by the allocation rule (PO #48).
+
+| Check | Result |
+|---|---|
+| employee@example.com, Slots: a slot card, "Slot details" → the slot page (/staff/slots/…): booked and free seats, "Tables" (each table with its parties and free seats) and the reservations (hiker, phone or "Phone not provided", "Temporary", people, seats, requirements with the allergies mark, "Change") | Pass: no seeded reservation without phone, checked with a temporary hiker added without one (Pietro, Sat 19 lunch) |
+| The lunch in 3 days: Giorgio Montano marked "Temporary", Luca Verdi with his allergies; Anna Bianchi's cancelled booking is not listed, her new one is | Pass |
+| Tomorrow's dinner, Hannah Hiker (2 at T2) → "Change": number of people 5 → "Save changes" → back on the slot page with "Hannah Hiker was emailed about the reservation change. Tables: T4: 5."; Hannah at T4 with 5; the server console prints "Your booking at the mountain hut has been changed" to hiker@example.com | Pass. Minor: after "Save changes" the focus is on the page, not on the message, so a screen reader does not announce it |
+| The same reservation with 15 people → "Not enough seats available for this party.", nothing changes (slot page and console) | Pass |
+| Change "Date and time" to the lunch in 5 days → the message starts with "Moved from …"; the reservation leaves this slot page and is on the new one; email printed | Pass |
+| Giorgio Montano (temporary): change his people → "Giorgio Montano's reservation was changed.", no email on the console | Pass |
+| Party requirements changed with the requirements editor (add "1 nut allergy", tick allergies) → saved, the allergies mark on the slot page | Pass: checked on Marco Rossi |
+| A slot that has started or is past (e.g. yesterday's lunch, "Slot details"): its reservations are shown with no "Change" | Pass |
+| The change page opened from a saved link, in a new tab or after F5 shows the reservation (not an error) | Pass |
+| warden@example.com does the same; a hiker gets "Page not available" on /staff/slots/… | Pass |
+| Keyboard only: Slot details, Change, number of people (arrow keys), date and time, Save changes | Pass |
+| 360 px: the slot page (tables and reservations) and the change page, no horizontal scroll | Pass |
+
+### Common base, sprint 4
+
+| Check | Result |
+|---|---|
+| Navbar by role, as in sprint 3; the overdue popup only on staff pages | Pass |
+| `npm run test:e2e` on `dev` → all passing; minor axe violations printed, if any, copied in "Minor axe violations" above | Pass (one flaky run): 147/148 on `dev` 251e2f6; the failure (overdueHikes, phone) is the shared animation wait in e2e/helpers/animations.js, an animation cancelled while waiting; 3 more runs of that spec and Active hikes all pass; no minor axe violations |
