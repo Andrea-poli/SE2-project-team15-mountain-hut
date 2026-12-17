@@ -47,7 +47,7 @@ before SonarCloud. Handled in TD1:
 
 ### Sprint 4 issues to handle
 
-On 17 Dec 2026 `main` had 6 open issues (0 bugs, 5 vulnerabilities,1 code smell): S7059 and the 5 false positives of sprint 3, still open because they had not been marked inSonarCloud. The sprint 3 code added no new issue: every pull request passed the gate, with its issues fixed in the
+On 17 Dec 2026 `main` had 6 open issues (0 bugs, 5 vulnerabilities, 1 code smell): S7059 and the 5 false positives of sprint 3, still open because they had not been marked in SonarCloud. The sprint 3 code added no new issue: every pull request passed the gate, with its issues fixed in the
 same pull request. Handled in TD1:
 
 | Issue (rule) | Where | Decision |
