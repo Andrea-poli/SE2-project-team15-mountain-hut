@@ -25,7 +25,7 @@ afterEach(async () => {
 
 describe('SqliteSessionStore.destroyAllOf', () => {
   it("removes every session of the user and only the user's", async () => {
-    store = new SqliteSessionStore(config.sessionsDbPath);
+    store = SqliteSessionStore.open(config.sessionsDbPath);
     await store.ready;
     await call('set', 'phone', { userId: 7, cookie });
     await call('set', 'laptop', { userId: 7, cookie });
@@ -44,7 +44,7 @@ describe('SqliteSessionStore.destroyAllOf', () => {
 
   it('rejects when the sessions file cannot be used', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'mountain-hut-sessions-'));
-    const broken = new SqliteSessionStore(path.join(dir, 'missing-folder', 'sessions.db'));
+    const broken = SqliteSessionStore.open(path.join(dir, 'missing-folder', 'sessions.db'));
     try {
       await expect(broken.destroyAllOf(7)).rejects.toThrow();
     } finally {

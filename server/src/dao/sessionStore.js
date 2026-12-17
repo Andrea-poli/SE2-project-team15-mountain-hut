@@ -11,17 +11,33 @@ const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const CLEANUP_EVERY_MS = 15 * 60 * 1000;
 
 export class SqliteSessionStore extends session.Store {
-  /** @param {string} file path of sessions.db (its folder must exist: sessionsDbPath() in db.js) */
-  constructor(file) {
+  /**
+   * Use SqliteSessionStore.open(file): the constructor only keeps what the factory prepared, so it starts no
+   * asynchronous work (SonarCloud S7059, TD1 sprint 4).
+   * @param {sqlite3.Database} db connection to sessions.db
+   * @param {Promise<void>} ready resolved once the table exists, rejected if the file or the table cannot be opened
+   */
+  constructor(db, ready) {
     super();
-    this.ready = new Promise((resolve, reject) => {
+    this.db = db;
+    this.ready = ready;
+  }
+
+  /**
+   * Opens sessions.db and creates its table. The store is returned at once: every request waits for `ready`
+   * (#run), so the server starts as before and a broken file still reaches express-session as an error.
+   * @param {string} file path of sessions.db (its folder must exist: sessionsDbPath() in db.js)
+   */
+  static open(file) {
+    let db;
+    const ready = new Promise((resolve, reject) => {
       // A file that cannot be opened (permissions, missing folder) rejects here, like a failed CREATE TABLE.
-      this.db = new sqlite3.Database(file, (err) => {
+      db = new sqlite3.Database(file, (err) => {
         if (err) reject(err);
       });
-      this.db.serialize(() => {
-        this.db.run('PRAGMA busy_timeout = 5000');
-        this.db.run(
+      db.serialize(() => {
+        db.run('PRAGMA busy_timeout = 5000');
+        db.run(
           'CREATE TABLE IF NOT EXISTS sessions (sid TEXT PRIMARY KEY, sess TEXT NOT NULL, expires INTEGER NOT NULL)',
           (err) => (err ? reject(err) : resolve()),
         );
@@ -29,9 +45,11 @@ export class SqliteSessionStore extends session.Store {
     });
     // Nobody may be waiting for ready yet: without this, a failure before the first request would stop
     // the process with an unhandled rejection. The error still reaches express-session through #run.
-    this.ready.catch(() => {});
-    this.cleanup = setInterval(() => this.#deleteExpired(), CLEANUP_EVERY_MS);
-    this.cleanup.unref(); // never keeps the process alive
+    ready.catch(() => {});
+    const store = new SqliteSessionStore(db, ready);
+    store.cleanup = setInterval(() => store.#deleteExpired(), CLEANUP_EVERY_MS);
+    store.cleanup.unref(); // never keeps the process alive
+    return store;
   }
 
   // Session expiry: the cookie's, or one day for cookies without an expiry.
