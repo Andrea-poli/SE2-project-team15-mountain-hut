@@ -38,9 +38,9 @@
 //   to 15 → no room (409, nothing changes); the lunch in 3 days has Giorgio (temporary: no email) and Luca
 //   (allergies). MH-23 parties: Luca 3 people (1 member known), Hannah out with 4 (all 3 known), Anna alone, Giulia
 //   and Paolo not given, Hannah's planned hike tomorrow 2 people (none known: "Edit party" until the departure).
-//   MH-24 overdue: Luca is back 1 h ago when the data is loaded, so he is overdue (2 h late) one hour later: popup,
-//   badge and warden email. No hike is overdue at the moment of the seed: an overdue hike would put the popup in
-//   front of every staff page of the E2E tests (e2e/overdueHikes.spec.js moves the clock instead).
+//   MH-24 overdue: Luca was expected back 1 h before the data is loaded, so he is overdue (2 h late) one hour
+//   later: popup, badge and warden email. No hike is overdue at the moment of the seed: an overdue hike would put
+//   the popup in front of every staff page of the E2E tests (e2e/overdueHikes.spec.js moves the clock instead).
 import * as bookingDao from './dao/bookingDao.js';
 import * as hikeDao from './dao/hikeDao.js';
 import * as slotDao from './dao/slotDao.js';
