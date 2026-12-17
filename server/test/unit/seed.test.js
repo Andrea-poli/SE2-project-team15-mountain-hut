@@ -5,6 +5,8 @@ import * as hikeDao from '../../src/dao/hikeDao.js';
 import * as slotDao from '../../src/dao/slotDao.js';
 import { seed, FIRST_DAY, LAST_DAY, USERS, BOOKINGS, MENUS, HIKES } from '../../src/seed.js';
 import { now, setNow } from '../../src/clock.js';
+import { normalisePhone } from '../../src/services/authService.js';
+import { overdueOf } from '../../src/services/hikeService.js';
 import { useFixedClock } from '../helpers/fixedClock.js';
 
 useFixedClock('2026-11-02T10:00');
@@ -259,5 +261,69 @@ describe('demo data seed – menus and hikes', () => {
       "SELECT departure_at AS d FROM hikes WHERE completed_at IS NULL AND departure_at > '2026-11-02T23:52'",
     );
     expect(planned).toEqual([{ d: '2026-11-03T21:45' }]);
+  });
+});
+
+// U3 (sprint 4) – parties of the hikes (MH-23) and the overdue case (MH-24) of the demo data.
+describe('demo data seed – parties and overdue hikes', () => {
+  /** Each hike of the seed with its party: [email, destination, partySize, members]. */
+  async function parties(db) {
+    const hikes = await db.all(
+      `SELECT h.id, u.email, h.destination, h.party_size AS partySize, h.completed_at AS completedAt,
+              h.departure_at AS departureAt, h.expected_return_at AS expectedReturnAt
+       FROM hikes h JOIN users u ON u.id = h.hiker_id ORDER BY h.id`,
+    );
+    const members = await hikeDao.findPartyMembersOf(db, hikes.map(({ id }) => id));
+    return hikes.map((hike) => ({ ...hike, members: members.get(hike.id) ?? [] }));
+  }
+
+  it('gives the hikes every party case: some members known, all known, alone, not given, planned to edit', async () => {
+    const db = await getDb();
+    await seed(db, now());
+    const all = await parties(db);
+    const of = (email, destination) => all.find((hike) => hike.email === email && hike.destination === destination);
+
+    const luca = of('luca.verdi@example.com', 'Monviso summit');
+    expect([luca.partySize, luca.members.length]).toEqual([3, 1]); // 1 of 2 members known
+    const hannah = of('hiker@example.com', 'Rifugio Quintino Sella');
+    expect([hannah.partySize, hannah.members.length]).toEqual([4, 3]); // all known
+    expect(hannah.members.some(({ phone }) => phone === null)).toBe(true); // the phone is optional
+    const anna = of('anna.bianchi@example.com', 'Rifugio Vallanta');
+    expect([anna.partySize, anna.members]).toEqual([1, []]); // alone
+    for (const email of ['giulia.neri@example.com', 'paolo.russo@example.com']) {
+      const notGiven = all.find((hike) => hike.email === email);
+      expect([notGiven.partySize, notGiven.members]).toEqual([null, []]);
+    }
+    // Planned tomorrow: the party can still be edited (until the departure), nobody known yet.
+    const planned = of('hiker@example.com', 'Colle delle Traversette');
+    expect(planned.completedAt).toBeNull();
+    expect(planned.departureAt > '2026-11-02T10:00').toBe(true);
+    expect([planned.partySize, planned.members]).toEqual([2, []]);
+  });
+
+  it('saves members as the API would: first and last name, a phone in E.164 or none, never too many', async () => {
+    const db = await getDb();
+    await seed(db, now());
+
+    for (const { partySize, members } of await parties(db)) {
+      if (partySize === null) expect(members).toEqual([]);
+      else expect(members.length).toBeLessThanOrEqual(partySize - 1); // the hiker is part of the party
+      for (const { firstName, lastName, phone } of members) {
+        expect(firstName).toMatch(/^\S(.*\S)?$/);
+        expect(lastName).toMatch(/^\S(.*\S)?$/);
+        if (phone !== null) expect(phone).toBe(normalisePhone(phone));
+      }
+    }
+  });
+
+  it('has no overdue hike when the data is loaded, and Luca overdue (2 h late) one hour later', async () => {
+    const db = await getDb();
+    const today = now(); // 2026-11-02T10:00
+    await seed(db, today);
+    const active = await hikeDao.findActive(db, '2026-11-02T10:00');
+
+    expect(active.map((hike) => overdueOf(hike, today))).toEqual(active.map(() => null));
+    const later = active.map((hike) => [hike.hiker.email, overdueOf(hike, new Date('2026-11-02T11:00'))?.hoursLate]);
+    expect(later.filter(([, hoursLate]) => hoursLate)).toEqual([['luca.verdi@example.com', 2]]);
   });
 });

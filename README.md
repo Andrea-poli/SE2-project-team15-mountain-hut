@@ -57,6 +57,10 @@ Demo cases, ready to show:
 | Meal times and menus, also as a guest (MH-11) | the meals page: this week has slots with and without a menu |
 | Active hikes, earliest return first, one overdue (MH-21) | staff: Luca Verdi (back 1 h ago), Giulia Neri (back in 3 h), Hannah Hiker (back in 4 h), Paolo Russo (back in 6 h), Anna Bianchi (back tomorrow) |
 | My hikes: in progress, planned, cancelled, completed (MH-20, MH-22) | `hiker@example.com`: back safely on the hike in progress, or complete the planned one tomorrow to cancel it |
+| Occupancy: almost full, full, empty (MH-12) | staff, Slots: tomorrow's lunch "25 booked · 1 free" (Almost full), the dinner in 3 days (Full), today's dinner (no bookings); "Tables and seats" on an open card shows each table |
+| Change a reservation as staff (MH-13) | tomorrow's dinner, Hannah Hiker (2 at T2): 5 people → seated again at T4; 15 people → "Not enough seats", nothing changes; also to another time slot. The lunch in 3 days: Giorgio Montano (temporary, no email) and Luca Verdi (allergies). The hiker gets the "booking changed" email (console in development) |
+| Party of a hike (MH-23) | staff, Active hikes: Luca Verdi 3 people (1 member known), Hannah Hiker 4 (all 3 known), Anna Bianchi alone, Giulia Neri and Paolo Russo not given; `hiker@example.com`, My hikes: "Edit party" on the planned hike tomorrow (2 people, none known yet) |
+| Overdue hiker (MH-24) | Luca Verdi was expected back 1 h before the data is loaded, so 1 hour later he is 2 hours late: popup on the staff pages, "Overdue 2 h · warden emailed" in Active hikes, email to the warden (console in development), one more each hour up to 6 h. To see it at once in development: `FAKE_NOW=<seed time + 1 h>` in `.env` and restart; with Docker the data is loaded on the first start of an empty volume (see Docker): start it at least 1 hour before the demo. Confirm his safe arrival (`luca.verdi@example.com`, `hikerpass`) for "Hiker back safely" and the "hiker returned" email |
 
 | Role | Email | Password |
 |---|---|---|
