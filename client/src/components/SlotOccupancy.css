@@ -1,0 +1,48 @@
+/* MH-12: occupancy of a slot card (SlotOccupancy). Labels: --mh-on-primary on --mh-danger (6.6:1),
+   --mh-text on --mh-highlight (9:1). */
+.mh-occupancy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+  font-size: 0.95rem;
+}
+
+.mh-occupancy-label {
+  padding: 0 0.5rem;
+  border-radius: var(--bs-border-radius-pill);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.mh-occupancy-label-full {
+  background-color: var(--mh-danger);
+  color: var(--mh-on-primary);
+}
+
+.mh-occupancy-label-almostFull {
+  background-color: var(--mh-highlight);
+  color: var(--mh-text);
+}
+
+.mh-occupancy-bar {
+  display: block;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: var(--bs-border-radius-pill);
+  background-color: color-mix(in srgb, var(--mh-muted), white 80%);
+}
+
+.mh-occupancy-bar-fill {
+  display: block;
+  height: 100%;
+  background-color: var(--mh-primary);
+}
+
+.mh-occupancy-bar-fill-almostFull {
+  background-color: var(--mh-highlight);
+}
+
+.mh-occupancy-bar-fill-full {
+  background-color: var(--mh-danger);
+}

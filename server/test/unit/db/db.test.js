@@ -31,7 +31,9 @@ describe('database', () => {
       { name: 'booking_requirements' },
       { name: 'booking_tables' },
       { name: 'bookings' },
+      { name: 'hike_party_members' },
       { name: 'hikes' },
+      { name: 'overdue_alerts' },
       { name: 'password_resets' },
       { name: 'slot_tables' },
       { name: 'slots' },
@@ -207,7 +209,7 @@ describe('schema migrations', () => {
 
     upgraded = await openDatabase(versionOnePath);
 
-    expect(SCHEMA_VERSION).toBe(5);
+    expect(SCHEMA_VERSION).toBe(6);
     await expect(upgraded.get('PRAGMA user_version')).resolves.toEqual({ user_version: SCHEMA_VERSION });
     const after = await rowsOfVersionOne((sql) => upgraded.all(sql));
     after.users = after.users.map(({ must_change_password: _mustChangePassword, ...user }) => user);
@@ -228,6 +230,7 @@ describe('schema migrations', () => {
     const newSchema = await schemaOf((sql) => db.all(sql));
     expect(newSchema).toContainEqual(expect.objectContaining({ type: 'index', name: 'booking_requirements_by_booking' }));
     expect(newSchema).toContainEqual(expect.objectContaining({ type: 'index', name: 'hikes_by_hiker' }));
+    expect(newSchema).toContainEqual(expect.objectContaining({ type: 'index', name: 'hike_party_members_by_hike' }));
     await expect(schemaOf((sql) => upgraded.all(sql))).resolves.toEqual(newSchema);
   });
 
@@ -285,7 +288,7 @@ describe('schema migrations', () => {
     INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES ('hash-1', 1, '2026-11-20T10:00:00.000Z');`;
   const tablesOfVersionFour = [...tablesOfVersionOne, 'booking_requirements', 'password_resets'];
 
-  it('upgrades a version-4 database (sprint 2) to version 5: same rows, slots without a menu, no hikes', async () => {
+  it('upgrades a version-4 database (sprint 2): same rows, slots without a menu, no hikes', async () => {
     const schema = await readFile(new URL('../../../src/dao/schema.sql', import.meta.url), 'utf8');
     // Same file as the version-1 tests, so the hooks above delete it.
     const versionFour = `${schema} ${SPRINT_TWO_STEPS} PRAGMA user_version = 4; ${sprintOneData} ${sprintTwoData}`;
@@ -299,7 +302,7 @@ describe('schema migrations', () => {
 
     upgraded = await openDatabase(versionOnePath);
 
-    await expect(upgraded.get('PRAGMA user_version')).resolves.toEqual({ user_version: 5 });
+    await expect(upgraded.get('PRAGMA user_version')).resolves.toEqual({ user_version: SCHEMA_VERSION });
     const after = await rowsOfVersionFour((sql) => upgraded.all(sql));
     expect(after.slots.map(({ menu }) => menu)).toEqual([null]);
     after.slots = after.slots.map(({ menu: _menu, ...slot }) => slot);
@@ -312,6 +315,70 @@ describe('schema migrations', () => {
     await upgraded.run(`INSERT INTO hikes (hiker_id, destination, route, departure_at, expected_return_at, created_at)
       VALUES (1, 'Rifugio Sella', 'via the lake', '2026-11-28T08:30', '2026-11-28T16:00', '2026-11-27T18:00:00.000Z')`);
     await expect(upgraded.all('SELECT hiker_id FROM hikes')).resolves.toEqual([{ hiker_id: 1 }]);
+  });
+
+  // U2 (sprint 4): a database left by sprint 3 is at version 5. Step 5 as sprint 3 applied it, copied on purpose
+  // like SPRINT_TWO_STEPS above.
+  const SPRINT_THREE_STEP = `
+    ALTER TABLE slots ADD COLUMN menu TEXT CHECK (trim(menu, char(32, 9, 10, 13)) <> '');
+    CREATE TABLE hikes (
+      id                 INTEGER PRIMARY KEY,
+      hiker_id           INTEGER NOT NULL REFERENCES users (id),
+      destination        TEXT NOT NULL CHECK (trim(destination) <> ''),
+      route              TEXT NOT NULL CHECK (trim(route) <> ''),
+      passage_points     TEXT CHECK (trim(passage_points) <> ''),
+      departure_at       TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M', departure_at) IS departure_at
+                                              AND substr(departure_at, 12) < '24:00'),
+      expected_return_at TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M', expected_return_at) IS expected_return_at
+                                              AND substr(expected_return_at, 12) < '24:00'),
+      completed_at       TEXT,
+      created_at         TEXT NOT NULL,
+      CHECK (expected_return_at > departure_at)
+    );
+    CREATE INDEX hikes_by_hiker ON hikes (hiker_id);`;
+  const sprintThreeData = `
+    UPDATE slots SET menu = '**Polenta**' WHERE id = 1;
+    INSERT INTO hikes (id, hiker_id, destination, route, passage_points, departure_at, expected_return_at, created_at)
+      VALUES (1, 1, 'Rifugio Sella', 'via the lake', 'Viso Mozzo', '2026-11-28T08:30', '2026-11-28T16:00',
+              '2026-11-27T18:00:00.000Z');
+    INSERT INTO hikes (id, hiker_id, destination, route, departure_at, expected_return_at, completed_at, created_at)
+      VALUES (2, 1, 'Lago Fiorenza', 'from Pian del Re', '2026-11-29T09:00', '2026-11-29T12:00',
+              '2026-11-29T10:30:00.000Z', '2026-11-28T18:00:00.000Z');`;
+  const tablesOfVersionFive = [...tablesOfVersionFour, 'hikes'];
+
+  it('upgrades a version-5 database (sprint 3) to 6: same rows, no party size, members or alerts', async () => {
+    const schema = await readFile(new URL('../../../src/dao/schema.sql', import.meta.url), 'utf8');
+    const versionFive = `${schema} ${SPRINT_TWO_STEPS} ${SPRINT_THREE_STEP} PRAGMA user_version = 5;
+      ${sprintOneData} ${sprintTwoData} ${sprintThreeData}`;
+    await execOnFile(versionOnePath, versionFive); // same file as the tests above, deleted by the same hooks
+    const rowsOfVersionFive = async (query) => {
+      const rows = {};
+      for (const table of tablesOfVersionFive) rows[table] = await query(`SELECT * FROM ${table} ORDER BY rowid`);
+      return rows;
+    };
+    const before = await rowsOfVersionFive((sql) => allOnFile(versionOnePath, sql));
+
+    upgraded = await openDatabase(versionOnePath);
+
+    await expect(upgraded.get('PRAGMA user_version')).resolves.toEqual({ user_version: 6 });
+    const after = await rowsOfVersionFive((sql) => upgraded.all(sql));
+    expect(after.hikes.map(({ party_size: partySize }) => partySize)).toEqual([null, null]);
+    after.hikes = after.hikes.map(({ party_size: _partySize, ...hike }) => hike);
+    expect(after).toEqual(before);
+    expect([before.hikes.length, before.slots[0].menu]).toEqual([2, '**Polenta**']);
+    await expect(upgraded.all('SELECT * FROM hike_party_members')).resolves.toEqual([]);
+    await expect(upgraded.all('SELECT * FROM overdue_alerts')).resolves.toEqual([]);
+
+    // The new column and tables work on the old rows: a party for the old hike, an alert for it.
+    await upgraded.run('UPDATE hikes SET party_size = 3 WHERE id = 1');
+    await upgraded.run("INSERT INTO hike_party_members (hike_id, first_name) VALUES (1, 'Paolo')");
+    await upgraded.run(
+      "INSERT INTO overdue_alerts (hike_id, level, recorded_at) VALUES (1, 2, '2026-11-28T18:00:00Z')",
+    );
+    await expect(upgraded.get('SELECT party_size FROM hikes WHERE id = 1')).resolves.toEqual({ party_size: 3 });
+    await expect(upgraded.all('SELECT hike_id, level FROM overdue_alerts')).resolves.toEqual([
+      { hike_id: 1, level: 2 },
+    ]);
   });
 });
 
@@ -498,6 +565,60 @@ describe('database schema constraints', () => {
     // Who went on a hike is safety data: a hiker with hikes cannot be deleted.
     await expect(db.run('DELETE FROM users WHERE id = ?', [hikerId])).rejects.toThrow(/FOREIGN KEY constraint failed/);
     await expect(db.get('SELECT COUNT(*) AS count FROM hikes')).resolves.toEqual({ count: 2 });
+  });
+
+  it('checks party sizes, members with one detail at least and no empty text, one alert per level', async () => {
+    const { lastID: hikerId } = await db.run('INSERT INTO users (first_name, role) VALUES (?, ?)', ['Hannah', 'hiker']);
+    const insertHike = (partySize) =>
+      db.run(
+        `INSERT INTO hikes (hiker_id, destination, route, departure_at, expected_return_at, party_size, created_at)
+         VALUES (?, 'Rifugio Sella', 'via the lake', '2026-11-28T08:30', '2026-11-28T16:00', ?,
+                 '2026-11-27T18:00:00.000Z')`,
+        [hikerId, partySize],
+      );
+    const { lastID: hikeId } = await insertHike(null); // not given
+    await insertHike(1); // the hiker alone
+    await insertHike(12);
+    for (const partySize of [0, -2]) await expect(insertHike(partySize)).rejects.toThrow(/CHECK constraint failed/);
+
+    const insertMember = ([firstName, lastName, phone], hike = hikeId) =>
+      db.run('INSERT INTO hike_party_members (hike_id, first_name, last_name, phone) VALUES (?, ?, ?, ?)', [
+        hike,
+        firstName,
+        lastName,
+        phone,
+      ]);
+    // Partial details (PO #58): any one of the three is enough.
+    for (const member of [['Paolo', null, null], [null, 'Russo', null], [null, null, '+39 333 1234567']]) {
+      await insertMember(member);
+    }
+    await expect(insertMember([null, null, null])).rejects.toThrow(/CHECK constraint failed/);
+    for (const blank of ['', '   ']) {
+      await expect(insertMember([blank, 'Russo', null])).rejects.toThrow(/CHECK constraint failed/);
+      await expect(insertMember(['Paolo', blank, null])).rejects.toThrow(/CHECK constraint failed/);
+      await expect(insertMember(['Paolo', null, blank])).rejects.toThrow(/CHECK constraint failed/);
+    }
+    await expect(insertMember(['Paolo', null, null], 999)).rejects.toThrow(/FOREIGN KEY constraint failed/);
+
+    const insertAlert = (level, hike = hikeId) =>
+      db.run('INSERT INTO overdue_alerts (hike_id, level, recorded_at) VALUES (?, ?, ?)', [
+        hike,
+        level,
+        '2026-11-28T18:00:00.000Z',
+      ]);
+    await insertAlert(2);
+    await insertAlert(6);
+    for (const level of [1, 7]) await expect(insertAlert(level)).rejects.toThrow(/CHECK constraint failed/);
+    await expect(insertAlert(2)).rejects.toThrow(/UNIQUE constraint failed/);
+    await expect(insertAlert(3, 999)).rejects.toThrow(/FOREIGN KEY constraint failed/);
+    await expect(db.run('INSERT INTO overdue_alerts (hike_id, level) VALUES (?, 3)', [hikeId])).rejects.toThrow(
+      /NOT NULL constraint failed/,
+    );
+
+    // Members and alerts go with their hike (only the seed and the tests delete hikes).
+    await db.run('DELETE FROM hikes WHERE id = ?', [hikeId]);
+    await expect(db.get('SELECT COUNT(*) AS count FROM hike_party_members')).resolves.toEqual({ count: 0 });
+    await expect(db.get('SELECT COUNT(*) AS count FROM overdue_alerts')).resolves.toEqual({ count: 0 });
   });
 });
 

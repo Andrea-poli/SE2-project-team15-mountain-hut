@@ -53,10 +53,13 @@ describe('listActiveHikes', () => {
         passagePoints: null,
         departureAt: '2026-11-02T07:00',
         expectedReturnAt: '2026-11-03T17:00',
+        partySize: null,
+        partyMembers: [],
         state: 'inProgress',
         cancelled: false,
         completedAt: null,
         createdAt: '2026-11-01T08:00:00.000Z',
+        overdue: null,
         hiker: {
           id: owner.id,
           firstName: 'Anna',

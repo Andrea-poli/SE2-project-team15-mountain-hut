@@ -1,10 +1,12 @@
 // Mock of /api/hikes (VITE_USE_MOCKS=true): mirrors the contract without a server.
+import { isValidPhoneNumber, parsePhoneNumber } from 'libphonenumber-js';
 import { ApiError } from '../client.js';
 
 const USER_KEY = 'mh-mock-user';
 const HIKES_KEY = 'mh-mock-hikes';
 const DELAY_MS = 300;
 const MAX_LENGTH = { destination: 100, route: 500, passagePoints: 500 };
+const MAX_MEMBER_NAME_LENGTH = 100;
 const wait = () => new Promise((resolve) => setTimeout(resolve, DELAY_MS));
 
 function currentUser() {
@@ -21,9 +23,10 @@ function saveHikes(hikes) {
   sessionStorage.setItem(HIKES_KEY, JSON.stringify(hikes));
 }
 
+/** As the server answers a Hike: no hikerId; partySize null and partyMembers [] when no party was given (MH-23). */
 function publicHike(hike) {
   const { hikerId: _hikerId, ...publicFields } = hike;
-  return publicFields;
+  return { ...publicFields, partySize: hike.partySize ?? null, partyMembers: hike.partyMembers ?? [] };
 }
 
 function demoHikes(userId) {
@@ -44,6 +47,9 @@ function demoHikes(userId) {
       passagePoints: 'Lago Bianco',
       departureAt: localDate(2, 8, 30),
       expectedReturnAt: localDate(2, 12, 0),
+      // MH-23: a party of 3, one member known (with a mobile number); the other demo hikes have no party.
+      partySize: 3,
+      partyMembers: [{ firstName: 'Anna', lastName: 'Bianchi', phone: '+393471234567' }],
       state: 'planned',
       cancelled: false,
       completedAt: null,
@@ -95,6 +101,45 @@ function optionalText(value) {
     throw new ApiError(400, 'passagePoints must be at most 500 characters');
   }
   return text || null;
+}
+
+function memberName(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text) throw new ApiError(400, 'Each party member needs a first name and a last name');
+  if (text.length > MAX_MEMBER_NAME_LENGTH) {
+    throw new ApiError(400, `Party member names must be at most ${MAX_MEMBER_NAME_LENGTH} characters`);
+  }
+  return text;
+}
+
+/** A known member (MH-23): first and last name required, mobile number optional, answered in E.164. */
+function partyMember(value) {
+  const member = value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const { phone } = member;
+  if (phone !== undefined && phone !== null && typeof phone !== 'string') {
+    throw new ApiError(400, 'Mobile number is not valid');
+  }
+  const phoneText = typeof phone === 'string' ? phone.trim() : '';
+  if (phoneText && !isValidPhoneNumber(phoneText)) throw new ApiError(400, 'Mobile number is not valid');
+  return {
+    firstName: memberName(member.firstName),
+    lastName: memberName(member.lastName),
+    phone: phoneText ? parsePhoneNumber(phoneText).number : null,
+  };
+}
+
+/** The optional party of POST /api/hikes, with the server's rules and messages (openapi.yaml, MH-23). */
+function party(fields) {
+  const { partySize = null, partyMembers = [] } = fields;
+  if (partySize !== null && !(Number.isInteger(partySize) && partySize >= 1)) {
+    throw new ApiError(400, 'partySize must be a whole number of at least 1');
+  }
+  if (!Array.isArray(partyMembers)) throw new ApiError(400, 'partyMembers must be a list');
+  if (partySize === null && partyMembers.length > 0) throw new ApiError(400, 'partyMembers need a partySize');
+  if (partySize !== null && partyMembers.length > partySize - 1) {
+    throw new ApiError(400, 'Too many party members for the party size');
+  }
+  return { partySize, partyMembers: partyMembers.map(partyMember) };
 }
 
 function isValidDateTime(value) {
@@ -151,6 +196,7 @@ export async function registerHike(body = {}) {
   if (hikeInput.expectedReturnAt <= hikeInput.departureAt) {
     throw new ApiError(400, 'expectedReturnAt must be after departureAt');
   }
+  const hikeParty = party(fields);
 
   let hikes;
   try {
@@ -166,6 +212,7 @@ export async function registerHike(body = {}) {
   const hike = {
     id: hikes.reduce((max, saved) => Math.max(max, saved.id), 0) + 1,
     ...hikeInput,
+    ...hikeParty,
     state: 'planned', // the departure is in the future
     cancelled: false,
     completedAt: null,
@@ -240,4 +287,28 @@ export async function completeHike(id) {
   };
   saveHikes(hikes.map((saved) => (saved.id === completed.id ? completed : saved)));
   return publicHike(completed);
+}
+
+/** PUT /api/hikes/{id}/party (MH-23): the whole party is replaced, only until the hike starts. */
+export async function updateHikeParty(id, body) {
+  await wait();
+  const user = currentUser();
+  if (!user) throw new ApiError(401, 'You need to log in');
+  if (user.role !== 'hiker') throw new ApiError(403, 'Only hikers can change the party of a hike');
+  if (!/^[1-9]\d*$/.test(String(id))) throw new ApiError(400, 'id must be a positive integer');
+  const isObject = body !== null && typeof body === 'object' && !Array.isArray(body);
+  if (!isObject || !Object.hasOwn(body, 'partySize') || !Object.hasOwn(body, 'partyMembers')) {
+    throw new ApiError(400, 'partySize and partyMembers are required');
+  }
+  const hikeParty = party(body);
+
+  const hikes = readHikes();
+  const hike = hikes.find((saved) => saved.id === Number(id) && saved.hikerId === user.id);
+  if (!hike) throw new ApiError(404, 'Hike not found'); // also another hiker's
+  if (hike.completedAt) throw new ApiError(409, 'The hike is already completed');
+  if (hike.departureAt <= localNow()) throw new ApiError(409, 'The hike has already started');
+
+  const updated = { ...hike, ...hikeParty };
+  saveHikes(hikes.map((saved) => (saved.id === updated.id ? updated : saved)));
+  return publicHike({ ...updated, state: 'planned' });
 }

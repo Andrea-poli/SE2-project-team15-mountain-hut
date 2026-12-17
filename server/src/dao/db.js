@@ -61,6 +61,32 @@ const MIGRATIONS = [
      CHECK (expected_return_at > departure_at)
    );
    CREATE INDEX hikes_by_hiker ON hikes (hiker_id);`,
+  // Version 6 (U2, for MH-23 and MH-24).
+  // hikes.party_size: how many people go on the hike, the hiker included (as bookings.party_size); NULL = not given,
+  // the party size is optional (MH-23, PO issue #58). No upper limit, as for bookings (PO issue #27).
+  // hike_party_members: what the hiker knows about the other people of the party, in the order entered (id). Details
+  // may be partial (PO #58): each value is optional, but a member has at least one and never an empty text. How many
+  // members fit the party size is checked in the code. CASCADE: they go with their hike.
+  // overdue_alerts: the overdue levels handled for a hike (MH-24). level = hours after the expected return, 2 to 6;
+  // recorded_at is an ISO string of now(). The key allows one email per level. After a downtime of the server only
+  // the current level is emailed (PO #52) and the levels missed meanwhile are recorded too, without email. CASCADE:
+  // they go with their hike (the app never deletes a hike: only the seed and the tests empty the table).
+  `ALTER TABLE hikes ADD COLUMN party_size INTEGER CHECK (party_size > 0);
+   CREATE TABLE hike_party_members (
+     id         INTEGER PRIMARY KEY,
+     hike_id    INTEGER NOT NULL REFERENCES hikes (id) ON DELETE CASCADE,
+     first_name TEXT CHECK (trim(first_name) <> ''),
+     last_name  TEXT CHECK (trim(last_name) <> ''),
+     phone      TEXT CHECK (trim(phone) <> ''),
+     CHECK (coalesce(first_name, last_name, phone) IS NOT NULL)
+   );
+   CREATE INDEX hike_party_members_by_hike ON hike_party_members (hike_id, id);
+   CREATE TABLE overdue_alerts (
+     hike_id INTEGER NOT NULL REFERENCES hikes (id) ON DELETE CASCADE,
+     level   INTEGER NOT NULL CHECK (level BETWEEN 2 AND 6),
+     recorded_at TEXT NOT NULL,
+     PRIMARY KEY (hike_id, level)
+   );`,
 ];
 
 export const SCHEMA_VERSION = 1 + MIGRATIONS.length;

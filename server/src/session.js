@@ -12,7 +12,7 @@ let sharedStore = null;
 
 /** The server's session store: opened once on sessions.db, then reused (like getDb()). */
 export function getSessionStore() {
-  sharedStore ??= new SqliteSessionStore(sessionsDbPath());
+  sharedStore ??= SqliteSessionStore.open(sessionsDbPath());
   return sharedStore;
 }
 

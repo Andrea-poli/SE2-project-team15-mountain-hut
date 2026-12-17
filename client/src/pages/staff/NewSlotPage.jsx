@@ -2,6 +2,9 @@
 // label, and a list of tables. The form validates the input and displays errors for missing or invalid fields.
 // Staff can also copy the table layout from nearby slots. Upon submission, the form sends a POST request to create
 // the new slot and navigates back to the slots week view.
+// I1 (issue #123, from the stakeholders) – optional Menu section after the tables (mockup UI-9), with the same editor
+// and previous menus as "Add menu" in the week view (MenuEditor, MH-10): the menu is saved with the slot. Left
+// empty, the slot has no menu and it can be added later.
 import { Armchair, CalendarDays, Clock, Copy, Plus, Tag, Trash2, UtensilsCrossed } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -13,8 +16,10 @@ import ErrorMessage from '../../components/ErrorMessage.jsx';
 import FieldLabel from '../../components/FieldLabel.jsx';
 import FormField from '../../components/FormField.jsx';
 import Loading from '../../components/Loading.jsx';
+import MenuEditor from '../../components/MenuEditor.jsx';
 import { useFormErrors } from '../../hooks/useFormErrors.js';
 import { addDays, formatDate, formatTimeRange, startOfWeek, toLocalIsoDate } from '../../utils/format.js';
+import { MENU_MAX_LENGTH } from '../../utils/menuFormat.js';
 import { routes } from '../../routes.js';
 import './NewSlotPage.css';
 
@@ -41,7 +46,7 @@ function weekViewUrl(isoDate) {
   return week ? `${routes.staffSlots}?week=${week}` : routes.staffSlots;
 }
 
-function validateSlotForm({ values, tables }) {
+function validateSlotForm({ values, tables, menu }) {
   const errors = {};
   if (!values.date) errors.date = 'Date is required';
   if (!values.startTime) errors.startTime = 'Start time is required';
@@ -73,6 +78,9 @@ function validateSlotForm({ values, tables }) {
     const seats = Number(table.seats);
     if (!Number.isInteger(seats) || seats < 1) errors[`seats-${index}`] = 'At least one seat is required';
   });
+
+  // The menu is optional: only a text too long is wrong (same limit and message as the menu editor dialog).
+  if (menu.trim().length > MENU_MAX_LENGTH) errors.menu = `The menu must be ${MENU_MAX_LENGTH} characters or fewer.`;
   return errors;
 }
 
@@ -87,11 +95,12 @@ export default function NewSlotPage() {
     label: '',
   });
   const [tables, setTables] = useState([makeTable()]);
+  const [menu, setMenu] = useState('');
   const [nearbySlots, setNearbySlots] = useState([]);
   const [loadingNearbySlots, setLoadingNearbySlots] = useState(true);
   const [copyError, setCopyError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const formValues = { values, tables };
+  const formValues = { values, tables, menu };
   const fieldIds = {
     date: 'slot-date',
     startTime: 'slot-start-time',
@@ -102,6 +111,7 @@ export default function NewSlotPage() {
       [`tableName-${index}`]: `table-name-${index}`,
       [`seats-${index}`]: `table-seats-${index}`,
     }), {}),
+    menu: 'slot-menu',
   };
   const {
     errors,
@@ -147,7 +157,12 @@ export default function NewSlotPage() {
     const { name, value } = event.target;
     const nextValues = { ...values, [name]: value };
     setValues(nextValues);
-    if (Object.keys(errors).length) setErrors(validateSlotForm({ values: nextValues, tables }));
+    if (Object.keys(errors).length) setErrors(validateSlotForm({ values: nextValues, tables, menu }));
+  }
+
+  function updateMenu(nextMenu) {
+    setMenu(nextMenu);
+    if (Object.keys(errors).length) setErrors(validateSlotForm({ values, tables, menu: nextMenu }));
   }
 
   function updateTable(index, field, value) {
@@ -155,7 +170,7 @@ export default function NewSlotPage() {
       tableIndex === index ? { ...table, [field]: value } : table
     );
     setTables(nextTables);
-    if (Object.keys(errors).length) setErrors(validateSlotForm({ values, tables: nextTables }));
+    if (Object.keys(errors).length) setErrors(validateSlotForm({ values, tables: nextTables, menu }));
   }
 
   async function submit(event) {
@@ -168,6 +183,8 @@ export default function NewSlotPage() {
         ...values,
         label: values.label.trim(),
         tables: tables.map(({ name, seats }) => ({ name: name.trim(), seats: Number(seats) })),
+        // Sent only when written: without it the server creates the slot with no menu.
+        ...(menu.trim() && { menu: menu.trim() }),
       });
       navigate(weekViewUrl(values.date), { state: { created } });
     } catch (error) {
@@ -182,20 +199,20 @@ export default function NewSlotPage() {
     if (selected) {
       const nextTables = selected.tables.map(({ name, seats }) => ({ name, seats: String(seats) }));
       setTables(nextTables);
-      if (Object.keys(errors).length) setErrors(validateSlotForm({ values, tables: nextTables }));
+      if (Object.keys(errors).length) setErrors(validateSlotForm({ values, tables: nextTables, menu }));
     }
   }
 
   function addTable() {
     const nextTables = [...tables, makeTable()];
     setTables(nextTables);
-    if (Object.keys(errors).length) setErrors(validateSlotForm({ values, tables: nextTables }));
+    if (Object.keys(errors).length) setErrors(validateSlotForm({ values, tables: nextTables, menu }));
   }
 
   function removeTable(index) {
     const nextTables = tables.filter((_, tableIndex) => tableIndex !== index);
     setTables(nextTables);
-    if (Object.keys(errors).length) setErrors(validateSlotForm({ values, tables: nextTables }));
+    if (Object.keys(errors).length) setErrors(validateSlotForm({ values, tables: nextTables, menu }));
   }
 
   return (
@@ -335,6 +352,22 @@ export default function NewSlotPage() {
               </Button>
             </div>
             <p>Total capacity: {capacity} {capacity === 1 ? 'seat' : 'seats'}</p>
+
+            <h2 className="h3">Menu</h2>
+            <p className="text-body-secondary">
+              Optional: leave it empty if the menu is not ready, it can be added later from the week view.
+            </p>
+            <div className="mb-4">
+              <MenuEditor
+                id="slot-menu"
+                label="Menu (optional)"
+                value={menu}
+                onChange={updateMenu}
+                onBlur={() => recheck('menu', formValues)}
+                error={errors.menu}
+                disabled={submitting}
+              />
+            </div>
 
             <div className="d-flex justify-content-end gap-3">
               <Button

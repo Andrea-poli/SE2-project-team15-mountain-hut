@@ -40,3 +40,8 @@ export function pastedInternationalPhone(text) {
   const parsed = parsePhoneNumberFromString(trimmed);
   return parsed?.country ? parsed.number : null;
 }
+
+// A saved number (E.164) as people read it, e.g. "+39 340 123 4567"; the text as it is when it cannot be parsed.
+export function formatPhone(value) {
+  return parsePhoneNumberFromString(value)?.formatInternational() ?? value;
+}

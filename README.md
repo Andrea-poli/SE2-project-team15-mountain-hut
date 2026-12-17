@@ -57,6 +57,10 @@ Demo cases, ready to show:
 | Meal times and menus, also as a guest (MH-11) | the meals page: this week has slots with and without a menu |
 | Active hikes, earliest return first, one overdue (MH-21) | staff: Luca Verdi (back 1 h ago), Giulia Neri (back in 3 h), Hannah Hiker (back in 4 h), Paolo Russo (back in 6 h), Anna Bianchi (back tomorrow) |
 | My hikes: in progress, planned, cancelled, completed (MH-20, MH-22) | `hiker@example.com`: back safely on the hike in progress, or complete the planned one tomorrow to cancel it |
+| Occupancy: almost full, full, empty (MH-12) | staff, Slots: tomorrow's lunch "25 booked · 1 free" (Almost full), the dinner in 3 days (Full), today's dinner (no bookings); "Tables and seats" on an open card shows each table |
+| Change a reservation as staff (MH-13) | tomorrow's dinner, Hannah Hiker (2 at T2): 5 people → seated again at T4; 15 people → "Not enough seats", nothing changes; also to another time slot. The lunch in 3 days: Giorgio Montano (temporary, no email) and Luca Verdi (allergies). The hiker gets the "booking changed" email (console in development) |
+| Party of a hike (MH-23) | staff, Active hikes: Luca Verdi 3 people (1 member known), Hannah Hiker 4 (all 3 known), Anna Bianchi alone, Giulia Neri and Paolo Russo not given; `hiker@example.com`, My hikes: "Edit party" on the planned hike tomorrow (2 people, none known yet) |
+| Overdue hiker (MH-24) | Luca Verdi was expected back 1 h before the data is loaded, so 1 hour later he is 2 hours late: popup on the staff pages, "Overdue 2 h · warden emailed" in Active hikes, email to the warden (console in development), one more each hour up to 6 h. To see it at once in development: `FAKE_NOW=<seed time + 1 h>` in `.env` and restart; with Docker the data is loaded on the first start of an empty volume (see Docker): start it at least 1 hour before the demo. Confirm his safe arrival (`luca.verdi@example.com`, `hikerpass`) for "Hiker back safely" and the "hiker returned" email |
 
 | Role | Email | Password |
 |---|---|---|
@@ -133,7 +137,7 @@ The variables are read when the container starts: no secret is ever written into
 
 ### Run the published image (Docker Hub, no source code needed)
 
-Release 1 (sprint 2) is the image `fedeangio/mountain-hut:release-1` on Docker Hub: https://hub.docker.com/r/fedeangio/mountain-hut. It runs on Windows, macOS (Intel and Apple silicon) and Linux; all you need is [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine on Linux). The image contains the whole application (pages, API, database with the demo data); only the settings with the secrets come from outside.
+Release 3 (sprint 4, the final release) is the image `fedeangio/mountain-hut:release-3` on Docker Hub: https://hub.docker.com/r/fedeangio/mountain-hut. The earlier releases stay there too: `release-1` (sprint 2) and `release-2` (sprint 3). It runs on Windows, macOS (Intel and Apple silicon) and Linux; all you need is [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine on Linux). The image contains the whole application (pages, API, database with the demo data); only the settings with the secrets come from outside.
 
 1. **The settings file.** Choose one:
    - **With the team's secrets file (course instructors).** Download `Team15-secrets.zip` from the "Elaborati" section of the portal and unzip it into an empty folder. It contains `mountain-hut.env`, ready to use: the session secret and the SMTP account of a test mailbox ([Ethereal](https://ethereal.email)) for the booking emails. Don't edit it and don't share it.
@@ -149,11 +153,13 @@ Release 1 (sprint 2) is the image `fedeangio/mountain-hut:release-1` on Docker H
      For `SESSION_SECRET` any long random text works, e.g. the output of `openssl rand -hex 32` (macOS, Linux) or of `-join ((1..32) | % { '{0:x2}' -f (Get-Random -Max 256) })` in Windows PowerShell. Keep this file to yourself: it is read when the container starts and is never part of the image.
 2. **Start it**, from the folder of `mountain-hut.env` (the same command on Windows, macOS and Linux):
    ```bash
-   docker run -d --name mountain-hut -p 3001:3001 --env-file mountain-hut.env -v mountain-hut-data:/data fedeangio/mountain-hut:release-1
+   docker run -d --name mountain-hut -p 3001:3001 --env-file mountain-hut.env -v mountain-hut-data:/data fedeangio/mountain-hut:release-3
    ```
    Then open http://localhost:3001. On the first start the demo data is loaded, with dates from that day on. Log in with the [Demo accounts](#demo-accounts) (hiker, employee, warden; passwords in that table).
+   Ran an earlier release on this computer? Remove its container and its data first (`docker rm -f mountain-hut`, then `docker volume rm mountain-hut-data`): the database of an old volume is upgraded, but it keeps the old demo data, without the cases of sprint 4 (Demo accounts).
+   The overdue hiker of the demo (MH-24) is 2 hours late one hour after the first start: start the container at least an hour before showing it.
    Port 3001 busy? Use `-p 8080:3001`, open http://localhost:8080, and add the line `PUBLIC_URL=http://localhost:8080` to `mountain-hut.env`, so the link in the password reset email points there.
-3. **Read the emails** (booking confirmed, changed or cancelled; password reset link): log in at https://ethereal.email/login with the `SMTP_USER` and `SMTP_PASS` of `mountain-hut.env`, then open *Messages*. The emails reach nobody else: every address of the demo accounts is fake, all the emails land in that mailbox.
+3. **Read the emails** (booking confirmed, changed or cancelled, also by the staff; password reset link; to the warden, the overdue hiker alerts and "hiker returned"): log in at https://ethereal.email/login with the `SMTP_USER` and `SMTP_PASS` of `mountain-hut.env`, then open *Messages*. The emails reach nobody else: every address of the demo accounts is fake, all the emails land in that mailbox.
 4. **Day to day.** `docker logs mountain-hut` shows the startup messages and any error. `docker stop mountain-hut` and `docker start mountain-hut` keep the data (it lives in the volume `mountain-hut-data`). Back to fresh demo data: `docker rm -f mountain-hut`, then `docker volume rm mountain-hut-data`, then start again. A newer image: `docker pull fedeangio/mountain-hut:<tag>`, remove the container and start it again with the new tag. Changed `mountain-hut.env`? A restart is not enough, the settings are read when the container is created: `docker rm -f mountain-hut`, then the `docker run` command above again (the data stays in the volume).
 
 If it does not start, `docker logs mountain-hut` says why: `SESSION_SECRET is missing` or `SMTP_HOST is missing` means a line of `mountain-hut.env` is missing or misspelt. `535 Authentication failed` after a booking means the Ethereal user or password is wrong (the booking is saved anyway, only its email is lost).

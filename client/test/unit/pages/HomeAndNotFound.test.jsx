@@ -25,19 +25,21 @@ describe('HomePage', () => {
     }
   });
 
-  it('leads to the availability check with a real link (it opens a page, so it is not a button)', async () => {
+  it('leads to the availability check with real links, in the hero and in "Book a table" (pages, not buttons)', async () => {
     renderPage(<HomePage />, { path: '/' });
-    const link = screen.getByRole('link', { name: 'Check availability' });
-    expect(link).toHaveAttribute('href', '/availability');
-    await userEvent.click(link);
+    const links = screen.getAllByRole('link', { name: 'Check availability' });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toHaveAttribute('href', '/availability');
+    await userEvent.click(links[1]);
     expect(await screen.findByText('Landed on /availability')).toBeInTheDocument();
   });
 
-  it('leads to the meals page with a real link (MH-11)', async () => {
+  it('leads to the meals page with real links, in the hero and in "Meals and menus" (MH-11)', async () => {
     renderPage(<HomePage />, { path: '/' });
-    const link = screen.getByRole('link', { name: 'Meals' });
-    expect(link).toHaveAttribute('href', '/meals');
-    await userEvent.click(link);
+    const links = screen.getAllByRole('link', { name: 'Meals' });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toHaveAttribute('href', '/meals');
+    await userEvent.click(links[1]);
     expect(await screen.findByText('Landed on /meals')).toBeInTheDocument();
   });
 });

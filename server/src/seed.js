@@ -32,6 +32,15 @@
 //   completed one; Marco has a completed one. Giulia (back in 3 h) and Paolo (back in 6 h) are out too:
 //   e2e/completeHike.spec.js confirms their safe arrival (desktop Giulia, phone Paolo), so nothing else may rely on
 //   them; e2e/activeHikes.spec.js relies on Luca, Hannah and Anna.
+// Sprint 4 demo cases (U3):
+//   MH-12 occupancy: tomorrow's lunch almost full (1 seat left), the dinner in 3 days full, today's dinner empty.
+//   MH-13 change a reservation (staff): tomorrow's dinner, Hannah's party of 2 at T2 grows to 5 → re-seated at T4;
+//   to 15 → no room (409, nothing changes); the lunch in 3 days has Giorgio (temporary: no email) and Luca
+//   (allergies). MH-23 parties: Luca 3 people (1 member known), Hannah out with 4 (all 3 known), Anna alone, Giulia
+//   and Paolo not given, Hannah's planned hike tomorrow 2 people (none known: "Edit party" until the departure).
+//   MH-24 overdue: Luca was expected back 1 h before the data is loaded, so he is overdue (2 h late) one hour
+//   later: popup, badge and warden email. No hike is overdue at the moment of the seed: an overdue hike would put
+//   the popup in front of every staff page of the E2E tests (e2e/overdueHikes.spec.js moves the clock instead).
 import * as bookingDao from './dao/bookingDao.js';
 import * as hikeDao from './dao/hikeDao.js';
 import * as slotDao from './dao/slotDao.js';
@@ -152,15 +161,27 @@ export const MENUS = {
 // MH-20 hikes. Times are hours from now rounded down to the quarter hour (the E2E day, 10:00, stays 10:00), so the
 // states never get old: departure in the past and not completed = active (MH-21), completedAt before the departure =
 // cancelled (MH-22, PO #53). createdHoursAgo: when the hiker registered it (never after the departure).
+// party (MH-23): size = the whole party, the hiker included; members = the other people the hiker knows (first and
+// last name, phone optional, saved as the API saves it: E.164). No party = not given (PO #58).
 export const HIKES = [
   // Active, in the staff's list in this order (earliest expected return first).
   { hiker: 'luca', destination: 'Monviso summit', route: 'normal route from Rifugio Quintino Sella',
     passagePoints: 'Rifugio Quintino Sella, Passo delle Sagnette',
-    departure: -6, expectedReturn: -1, createdHoursAgo: 14 },
+    departure: -6, expectedReturn: -1, createdHoursAgo: 14,
+    party: { size: 3, members: [{ firstName: 'Marta', lastName: 'Verdi', phone: '+393471112233' }] } },
   { hiker: 'hannah', destination: 'Rifugio Quintino Sella', route: 'via the Chiaretto lake',
-    passagePoints: 'Lago Chiaretto, Colle del Viso', departure: -2, expectedReturn: 4, createdHoursAgo: 20 },
+    passagePoints: 'Lago Chiaretto, Colle del Viso', departure: -2, expectedReturn: 4, createdHoursAgo: 20,
+    party: {
+      size: 4,
+      members: [
+        { firstName: 'Elisa', lastName: 'Conti', phone: '+393401234501' },
+        { firstName: 'Davide', lastName: 'Ferri' },
+        { firstName: 'Sara', lastName: 'Galli', phone: '+393401234503' },
+      ],
+    } },
   { hiker: 'anna', destination: 'Rifugio Vallanta', route: 'Giro del Monviso, first two stages',
-    passagePoints: 'Passo San Chiaffredo, Passo di Vallanta', departure: -3, expectedReturn: 31, createdHoursAgo: 26 },
+    passagePoints: 'Passo San Chiaffredo, Passo di Vallanta', departure: -3, expectedReturn: 31, createdHoursAgo: 26,
+    party: { size: 1, members: [] } },
   // Giulia and Paolo: out for the day, for the safe arrival E2E (e2e/completeHike.spec.js).
   { hiker: 'giulia', destination: 'Lago Superiore', route: 'from Pian del Re along the Po springs',
     passagePoints: 'Pian del Re, Lago Fiorenza', departure: -1, expectedReturn: 3, createdHoursAgo: 16 },
@@ -168,7 +189,8 @@ export const HIKES = [
     departure: -2, expectedReturn: 6, createdHoursAgo: 18 },
   // Hannah: planned tomorrow (not active yet), cancelled before it started, completed two days ago.
   { hiker: 'hannah', destination: 'Colle delle Traversette', route: 'via the Buco di Viso tunnel',
-    passagePoints: 'Lago Chiaretto', departure: 22, expectedReturn: 30, createdHoursAgo: 2 },
+    passagePoints: 'Lago Chiaretto', departure: 22, expectedReturn: 30, createdHoursAgo: 2,
+    party: { size: 2, members: [] } },
   { hiker: 'hannah', destination: 'Punta Gastaldi', route: 'from Pian del Re via Lago Fiorenza',
     departure: 46, expectedReturn: 54, createdHoursAgo: 24, completed: -1 },
   { hiker: 'hannah', destination: 'Lago Grande di Viso', route: 'from Pian del Re',
@@ -203,7 +225,7 @@ function demoHikes(today, users) {
   const base = Math.floor(today.getTime() / QUARTER_HOUR_MS) * QUARTER_HOUR_MS;
   const at = (hours) => new Date(base + hours * HOUR_MS);
   return HIKES.map(({ hiker, destination, route, passagePoints = null, departure, expectedReturn, createdHoursAgo,
-    completed }) => ({
+    completed, party }) => ({
     hike: {
       hikerId: users.get(hiker).id,
       destination,
@@ -212,6 +234,8 @@ function demoHikes(today, users) {
       departureAt: localDateTime(at(departure)),
       expectedReturnAt: localDateTime(at(expectedReturn)),
       createdAt: at(-createdHoursAgo).toISOString(),
+      partySize: party?.size ?? null, // MH-23
+      partyMembers: party?.members ?? [],
     },
     completedAt: completed === undefined ? null : at(completed).toISOString(),
   }));
@@ -232,7 +256,8 @@ function demoSlots(today) {
 
 /** Deletes every row, in the order the foreign keys allow (RESTRICT: bookings and hikes before slots and users). */
 async function deleteAll(db) {
-  const tables = ['booking_requirements', 'booking_tables', 'bookings', 'hikes', 'slot_tables', 'slots', 'users'];
+  const tables = ['booking_requirements', 'booking_tables', 'bookings', 'hike_party_members', 'hikes', 'slot_tables',
+    'slots', 'users'];
   for (const table of tables) {
     await db.run(`DELETE FROM ${table}`);
   }
@@ -281,7 +306,7 @@ export async function seed(db, today) {
       if (booking.requirements) await bookingDao.saveRequirements(db, newBooking.id, booking.requirements); // MH-05
     }
 
-    for (const { hike, completedAt } of demoHikes(today, users)) { // MH-20, MH-22
+    for (const { hike, completedAt } of demoHikes(today, users)) { // MH-20, MH-22, MH-23
       const saved = await hikeDao.create(db, hike);
       if (completedAt) await hikeDao.complete(db, saved.id, completedAt);
     }

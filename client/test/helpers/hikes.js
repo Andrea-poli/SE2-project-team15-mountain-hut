@@ -1,4 +1,4 @@
-// Hikes as GET /api/hikes and POST /api/hikes return them (openapi Hike, contract 0.3.1), shared by the MH-20 FT1
+// Hikes as GET /api/hikes and POST /api/hikes return them (openapi Hike, contract 0.4.1), shared by the MH-20 FT1
 // tests (RegisterHikePage.test.jsx, MyHikesPage.test.jsx). "Now" is NOW: Tue 3 Nov 2026, 10:00 in the hut.
 export const NOW = new Date(2026, 10, 3, 10, 0);
 
@@ -14,6 +14,8 @@ export const hike = (over) => ({
   cancelled: false,
   completedAt: null,
   createdAt: '2026-11-03T09:00:00.000Z',
+  partySize: null, // no party given (MH-23)
+  partyMembers: [],
   ...over,
 });
 
