@@ -22,7 +22,7 @@ describe('SQLite session store initialization errors', () => {
       callback(openError);
     });
 
-    store = new SqliteSessionStore('unopenable.db');
+    store = SqliteSessionStore.open('unopenable.db');
     await expect(store.ready).rejects.toBe(openError);
   });
 
@@ -39,7 +39,7 @@ describe('SQLite session store initialization errors', () => {
       callback(null);
     });
 
-    store = new SqliteSessionStore('invalid-schema.db');
+    store = SqliteSessionStore.open('invalid-schema.db');
     await expect(store.ready).rejects.toBe(schemaError);
   });
 });

@@ -47,5 +47,13 @@ before SonarCloud. Handled in TD1:
 
 ### Sprint 4 issues to handle
 
-- S7059: create the session store with an async factory.
-- Triage of the sprint 3 code once it is on `main`.
+On 17 Dec 2026 `main` had 6 open issues (0 bugs, 5 vulnerabilities,1 code smell): S7059 and the 5 false positives of sprint 3, still open because they had not been marked inSonarCloud. The sprint 3 code added no new issue: every pull request passed the gate, with its issues fixed in the
+same pull request. Handled in TD1:
+
+| Issue (rule) | Where | Decision |
+|---|---|---|
+| Async work in a constructor (S7059) | `server/src/dao/sessionStore.js` | **Fixed:** the static factory `SqliteSessionStore.open()` opens the file, creates the table and starts the cleanup timer; the constructor only keeps the connection and `ready`. No change in behaviour: the server starts as before and every request still waits for `ready` |
+| Hard-coded password (S2068) ×3 | `e2e/helpers/booking.js`, `docs/openapi.yaml` | **False positive** (as in sprint 3), now marked in SonarCloud: E2E test password and API examples |
+| Insecure `http` (S5332) ×2 | `server/src/notifications/mailer.js` | **False positive** (as in sprint 3), now marked in SonarCloud: the JSON transports of the tests and of development do not use the network; real emails use SMTP with STARTTLS or TLS |
+
+The sprint 4 code reaches `main` at the end of the sprint: its issues are handled in its pull requests, which must pass the quality gate.

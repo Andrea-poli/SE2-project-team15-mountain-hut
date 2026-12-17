@@ -25,7 +25,7 @@ function getSql(sql, params = [], targetStore = store) {
 
 beforeEach(async () => {
   intervalSpy = vi.spyOn(globalThis, 'setInterval');
-  store = new SqliteSessionStore(config.sessionsDbPath);
+  store = SqliteSessionStore.open(config.sessionsDbPath);
   await store.ready;
   await runSql('DELETE FROM sessions');
 });
@@ -59,7 +59,7 @@ describe('SQLite session store', () => {
     await callStore('set', 'persistent-session', savedSession);
     await store.close();
 
-    store = new SqliteSessionStore(config.sessionsDbPath);
+    store = SqliteSessionStore.open(config.sessionsDbPath);
     await store.ready;
 
     await expect(callStore('get', 'persistent-session')).resolves.toEqual(savedSession);
